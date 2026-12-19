@@ -227,7 +227,13 @@ final class PruneStore: ObservableObject {
     }
 
     func emptyTrash() async {
-        guard !isCleaning, let item = trashCategory?.items.first else { return }
+        // A clean can start while the confirmation is open. Waiting for it would also
+        // delete whatever that clean moves to the Trash, so ask the user to try again.
+        guard !isCleaning else {
+            if !isEmptyingTrash { lastError = l10n.trashBusy }
+            return
+        }
+        guard let item = trashCategory?.items.first else { return }
         isEmptyingTrash = true
         defer { isEmptyingTrash = false }
         await cleanItems(ids: [item.id])

@@ -101,7 +101,9 @@ func MoveToTrash(targetPath string) (string, error) {
 // EmptyTrash clears FreeDesktop Trash files and metadata, returning the files that stayed.
 func EmptyTrash() []model.RemainingItem {
 	remaining := removeChildren(TrashDir())
-	_ = removeChildren(trashInfoDir())
+	if len(remaining) == 0 { // files that stayed still need their metadata to be restored
+		_ = removeChildren(trashInfoDir())
+	}
 	return remaining
 }
 

@@ -17,6 +17,9 @@ type ScannerFunc func(cfg model.Settings) model.CategoryReport
 func RunFullScan(cfg model.Settings, onlyCategory string) model.ScanReport {
 	start := time.Now()
 
+	// Only ScanTrash may offer the Trash; a scan root such as the home folder also contains it.
+	cfg.ExcludePaths = append([]string{platform.TrashDir()}, cfg.ExcludePaths...)
+
 	scanners := []struct {
 		id model.CategoryID
 		fn ScannerFunc

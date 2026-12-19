@@ -25,10 +25,12 @@ func ScanTrash(cfg model.Settings) model.CategoryReport {
 	if trashDir == "" {
 		return cat
 	}
-	entries, err := os.ReadDir(trashDir)
+	entries, err := platform.ReadTrash()
 	if err != nil {
 		if os.IsPermission(err) {
 			cat.Note = "Grant Full Disk Access to inspect Trash"
+		} else if !os.IsNotExist(err) {
+			cat.Note = "Trash could not be read: " + err.Error()
 		}
 		return cat
 	}

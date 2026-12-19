@@ -94,7 +94,7 @@ func Execute(cfg model.Settings, report model.ScanReport, req model.CleanRequest
 	for _, cat := range report.Categories {
 		for _, item := range cat.Items {
 			if req.SafeOnly {
-				if item.Safety == model.SafetySafe {
+				if item.Safety == model.SafetySafe && !touchesTrash(item) {
 					targets = append(targets, item)
 				}
 			} else if len(wantedIDs) > 0 {
@@ -123,6 +123,12 @@ func Execute(cfg model.Settings, report model.ScanReport, req model.CleanRequest
 		appendAuditLog(res)
 	}
 	return res
+}
+
+// touchesTrash keeps SafeOnly away from the Trash even if a cached scan marks it safe.
+func touchesTrash(item model.CleanupItem) bool {
+	return item.Action == model.ActionEmptyTrash ||
+		scanner.IsExcluded(item.Path, []string{platform.TrashDir()})
 }
 
 func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.CleanItemOutcome {

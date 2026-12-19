@@ -53,15 +53,15 @@ struct L10n {
     var trashHasItems: String { isPT ? "Tem itens" : "Has items" }
     var trashUnreadable: String {
         isPT
-            ? "Não foi possível ler a Lixeira. Verifique o Acesso Total ao Disco."
-            : "Could not read the Trash. Check Full Disk Access."
+            ? "Não foi possível ler a Lixeira. Pode faltar o Acesso Total ao Disco."
+            : "Could not read the Trash. Full Disk Access may be missing."
     }
     var confirmTrashTitle: String { isPT ? "Esvaziar a Lixeira?" : "Empty the Trash?" }
     func confirmTrashMsg(_ bytes: Int64) -> String {
         let size = bytes > 0 ? " (~\(Formatters.bytes(bytes)))" : ""
         return isPT
-            ? "Tudo o que estiver na Lixeira\(size) será apagado permanentemente. Esta ação não pode ser desfeita."
-            : "Everything in the Trash\(size) will be permanently deleted. This cannot be undone."
+            ? "Tudo o que estiver na Lixeira será apagado permanentemente, inclusive o que entrou depois da última verificação\(size). Esta ação não pode ser desfeita."
+            : "Everything in the Trash will be permanently deleted, including anything added since the last scan\(size). This cannot be undone."
     }
     func trashEmptied(_ bytes: Int64) -> String {
         let base = isPT ? "Lixeira esvaziada" : "Trash emptied"
@@ -85,6 +85,11 @@ struct L10n {
         isPT
             ? "Pode ser um arquivo bloqueado, de outro usuário ou falta de Acesso Total ao Disco. Vale conferir essa permissão nos Ajustes."
             : "It may be a locked file, another user's file, or missing Full Disk Access. That permission is worth checking in System Settings."
+    }
+    var trashBusy: String {
+        isPT
+            ? "Outra limpeza está em andamento. A Lixeira não foi esvaziada."
+            : "Another clean is running. The Trash was not emptied."
     }
     var nothingCleanedStale: String {
         isPT

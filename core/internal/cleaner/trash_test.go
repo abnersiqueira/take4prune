@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/take4/take4prune/internal/model"
 	"github.com/take4/take4prune/internal/platform"
@@ -158,5 +159,98 @@ func TestSafeOnlyNeverEmptiesTrash(t *testing.T) {
 	}
 	if _, err := os.Stat(kept); err != nil {
 		t.Errorf("SafeOnly removed a file from the Trash: %v", err)
+	}
+}
+
+func TestEmptyTrashNeverFollowsSymlinks(t *testing.T) {
+	trash := tempTrash(t)
+	outside := filepath.Join(t.TempDir(), "outside")
+	kept := filepath.Join(outside, "thesis.txt")
+	writeFile(t, kept, 1000)
+
+	// Links inside the Trash: the link goes, its target stays.
+	writeFile(t, filepath.Join(trash, "dir", "a.bin"), 10)
+	for _, link := range []string{filepath.Join(trash, "link"), filepath.Join(trash, "dir", "nested")} {
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := platform.EmptyTrash(); len(left) != 0 {
+		t.Fatalf("links should be removed: %+v", left)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("a link inside the Trash deleted its target: %v", err)
+	}
+
+	// The Trash itself is a link: refuse, whatever the scan or a stale ID says.
+	if err := os.Remove(trash); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, trash); err != nil {
+		t.Fatal(err)
+	}
+	report, ids := scanTrashReport()
+	if len(ids) != 0 || report.Categories[0].Note == "" {
+		t.Errorf("a linked Trash should be unavailable, with a note: %+v", report.Categories[0])
+	}
+	stale := model.ScanReport{Categories: []model.CategoryReport{{Items: []model.CleanupItem{
+		{ID: "stale", Safety: model.SafetyReview, Action: model.ActionEmptyTrash},
+	}}}}
+	res := Execute(model.Settings{}, stale, model.CleanRequest{ItemIDs: []string{"stale"}})
+	if res.CleanedCount != 0 || res.FailedCount != 1 {
+		t.Errorf("a linked Trash should fail: %+v", res)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("a linked Trash deleted files elsewhere: %v", err)
+	}
+}
+
+func TestEmptyTrashRefusesWithoutHome(t *testing.T) {
+	tempTrash(t)
+	t.Chdir(t.TempDir())
+	writeFile(t, filepath.Join(".Trash", "a.bin"), 10)
+	t.Setenv("HOME", "")
+	if filepath.IsAbs(platform.TrashDir()) {
+		t.Skip("the Trash does not depend on HOME here")
+	}
+	if left := platform.EmptyTrash(); len(left) != 1 {
+		t.Errorf("expected a refusal, got %+v", left)
+	}
+	if _, err := os.Stat(filepath.Join(".Trash", "a.bin")); err != nil {
+		t.Errorf("deleted a .Trash relative to the working directory: %v", err)
+	}
+}
+
+// With the home folder as a scan root, a trashed project's node_modules must not become a safe item.
+func TestSafeOnlyNeverReachesInsideTrash(t *testing.T) {
+	trash := tempTrash(t)
+	project := filepath.Join(trash, "old-app")
+	modules := filepath.Join(project, "node_modules")
+	writeFile(t, filepath.Join(modules, "big.bin"), 6*1024*1024)
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	for _, p := range []string{modules, project} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := model.Settings{ScanRoots: []string{platform.HomeDir()}, IdleProjectDays: 14}
+	if unfiltered := scanner.ScanNodeModules(cfg); len(unfiltered.Items) != 1 {
+		t.Fatalf("the fixture should look like an idle project: %+v", unfiltered.Items)
+	}
+	if rep := scanner.RunFullScan(cfg, string(model.CatNodeModules)); rep.SafeTotalBytes != 0 {
+		t.Errorf("the scan offers Trash contents as safe: %+v", rep.Categories)
+	}
+
+	// Cached scans may still carry such items, or a Trash item marked safe.
+	stale := model.ScanReport{Categories: []model.CategoryReport{{Items: []model.CleanupItem{
+		{ID: "a", Path: modules, Safety: model.SafetySafe, Action: model.ActionDeletePath},
+		{ID: "b", Path: trash, Safety: model.SafetySafe, Action: model.ActionEmptyTrash},
+	}}}}
+	res := Execute(cfg, stale, model.CleanRequest{SafeOnly: true})
+	if len(res.Outcomes) != 0 {
+		t.Errorf("SafeOnly acted on the Trash: %+v", res.Outcomes)
+	}
+	if _, err := os.Stat(filepath.Join(modules, "big.bin")); err != nil {
+		t.Errorf("SafeOnly deleted Trash contents: %v", err)
 	}
 }

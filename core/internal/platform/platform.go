@@ -2,6 +2,7 @@ package platform
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -51,9 +52,29 @@ func ExpandPath(p string) string {
 	return p
 }
 
+// ReadTrash lists the Trash, refusing one whose contents would live somewhere else.
+func ReadTrash() ([]os.DirEntry, error) {
+	return readRealDir(TrashDir())
+}
+
+// readRealDir refuses symlinks and relative paths (HOME unset), so emptying never reaches other folders.
+func readRealDir(dir string) ([]os.DirEntry, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("refusing non-absolute path: %s", dir)
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("refusing %s: it is a link or not a folder", dir)
+	}
+	return os.ReadDir(dir)
+}
+
 // removeChildren deletes every entry inside dir, returning the ones that stayed and why.
 func removeChildren(dir string) []model.RemainingItem {
-	entries, err := os.ReadDir(dir)
+	entries, err := readRealDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
