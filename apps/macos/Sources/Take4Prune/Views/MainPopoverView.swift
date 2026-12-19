@@ -4,6 +4,7 @@ import SwiftUI
 struct MainPopoverView: View {
     @ObservedObject var store: PruneStore
     @State private var confirmSafeClean = false
+    @State private var confirmEmptyTrash = false
 
     private var l10n: L10n { store.l10n }
 
@@ -41,6 +42,8 @@ struct MainPopoverView: View {
                     }
 
                     heroDiskCard
+
+                    trashCard
 
                     if let diff = store.report?.diff, !diff.topGrowth.isEmpty {
                         growthRadarCard(diff)
@@ -251,9 +254,9 @@ struct MainPopoverView: View {
                 Spacer()
 
                 PrimaryActionButton(
-                    title: store.isCleaning ? l10n.cleaning : l10n.cleanWhatsSafe,
-                    isLoading: store.isCleaning,
-                    isDisabled: safeBytes <= 0 || store.isScanning
+                    title: isCleaningOther ? l10n.cleaning : l10n.cleanWhatsSafe,
+                    isLoading: isCleaningOther,
+                    isDisabled: safeBytes <= 0 || store.isScanning || store.isEmptyingTrash
                 ) {
                     confirmSafeClean = true
                 }
@@ -265,6 +268,130 @@ struct MainPopoverView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(store.isLowDisk ? Theme.amber.opacity(0.4) : Theme.border, lineWidth: 1)
         )
+    }
+
+    private var isCleaningOther: Bool { store.isCleaning && !store.isEmptyingTrash }
+
+    private var trashStatus: String {
+        guard let trash = store.trashCategory else {
+            return store.isScanning ? l10n.scanning : l10n.notScanned
+        }
+        if trash.totalBytes > 0 { return "~\(Formatters.bytes(trash.totalBytes))" }
+        if !trash.items.isEmpty { return l10n.trashHasItems }
+        return trash.note == nil ? l10n.trashIsEmpty : l10n.trashUnreadable
+    }
+
+    private var trashCard: some View {
+        let isDisabled = store.trashCategory?.items.isEmpty ?? true || store.isScanning || store.isCleaning
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "trash")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Theme.textPrimary.opacity(0.85))
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l10n.trashTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                    Text(trashStatus)
+                        .font(.system(size: 11.5))
+                        .monospacedDigit()
+                        .foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    confirmEmptyTrash = true
+                } label: {
+                    HStack(spacing: 6) {
+                        if store.isEmptyingTrash {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                        Text(store.isEmptyingTrash ? l10n.emptyingTrash : l10n.emptyTrash)
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.14)))
+                    .foregroundColor(Theme.textPrimary)
+                    .opacity(isDisabled && !store.isEmptyingTrash ? 0.45 : 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(isDisabled)
+            }
+
+            if let failure = store.trashFailure {
+                trashFailureDetails(failure)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(store.trashFailure == nil ? Theme.border : Theme.amber.opacity(0.4), lineWidth: 1)
+        )
+        .confirmationDialog(
+            l10n.confirmTrashTitle,
+            isPresented: $confirmEmptyTrash,
+            titleVisibility: .visible
+        ) {
+            Button(l10n.emptyTrash, role: .destructive) {
+                Task { await store.emptyTrash() }
+            }
+            Button(l10n.cancel, role: .cancel) {}
+        } message: {
+            Text(l10n.confirmTrashMsg(store.trashCategory?.totalBytes ?? 0))
+        }
+    }
+
+    private func trashFailureDetails(_ failure: CleanItemOutcome) -> some View {
+        let remaining = failure.remaining ?? []
+        let shown = remaining.prefix(3)
+        let more = (failure.remainingCount ?? remaining.count) - shown.count
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.amber)
+                    .accessibilityHidden(true)
+                Text(l10n.trashPartial(failure.reclaimedBytes))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(Theme.textPrimary)
+            }
+            ForEach(shown, id: \.self) { item in
+                (Text(item.name).foregroundColor(Theme.textPrimary)
+                    + Text(" · \(l10n.remainingReason(item))").foregroundColor(Theme.textSecondary))
+                    .font(.system(size: 11))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            if more > 0 {
+                Text(l10n.andMore(more))
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.textSecondary)
+            }
+            if remaining.contains(where: \.permission) {
+                Text(l10n.trashPermissionHint)
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(l10n.openSystemSettings) {
+                    store.openFullDiskAccessSettings()
+                }
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundColor(Theme.textPrimary)
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func growthRadarCard(_ diff: ScanDiff) -> some View {

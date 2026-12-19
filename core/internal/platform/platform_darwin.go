@@ -99,24 +99,9 @@ func MoveToTrash(targetPath string) (string, error) {
 	return dest, nil
 }
 
-// EmptyTrash removes all entries inside ~/.Trash.
-func EmptyTrash() error {
-	trash := TrashDir()
-	entries, err := os.ReadDir(trash)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	var firstErr error
-	for _, entry := range entries {
-		p := filepath.Join(trash, entry.Name())
-		if err := os.RemoveAll(p); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	return firstErr
+// EmptyTrash removes all entries inside ~/.Trash, returning the ones that stayed.
+func EmptyTrash() []model.RemainingItem {
+	return removeChildren(TrashDir())
 }
 
 // ExtraBinaryPaths returns common macOS developer binary directories.

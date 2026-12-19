@@ -174,6 +174,13 @@ struct ScanReport: Codable {
     }
 }
 
+/// Something a clean tried to remove but could not.
+struct RemainingItem: Codable, Hashable {
+    let name: String
+    let reason: String
+    let permission: Bool
+}
+
 struct CleanItemOutcome: Identifiable, Codable {
     var id: String { itemID }
     let itemID: String
@@ -186,6 +193,8 @@ struct CleanItemOutcome: Identifiable, Codable {
     let patchPath: String?
     let trashedTo: String?
     let error: String?
+    let remaining: [RemainingItem]?
+    let remainingCount: Int?
 
     enum CodingKeys: String, CodingKey {
         case itemID = "item_id"
@@ -194,7 +203,8 @@ struct CleanItemOutcome: Identifiable, Codable {
         case reclaimedBytes = "reclaimed_bytes"
         case patchPath = "patch_path"
         case trashedTo = "trashed_to"
-        case error
+        case error, remaining
+        case remainingCount = "remaining_count"
     }
 }
 

@@ -9,6 +9,20 @@ import (
 	"github.com/take4/take4prune/internal/platform"
 )
 
+// TestMain points HOME at a temp dir so no test can write to the real ~/.take4prune or Trash.
+func TestMain(m *testing.M) {
+	home, err := os.MkdirTemp("", "take4prune-test-home")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("HOME", home)
+	os.Setenv("USERPROFILE", home)
+	os.Unsetenv("XDG_DATA_HOME")
+	code := m.Run()
+	os.RemoveAll(home)
+	os.Exit(code)
+}
+
 func TestValidateTargetPathRejectsProtected(t *testing.T) {
 	home := platform.HomeDir()
 	bad := []string{

@@ -85,10 +85,13 @@ func MoveToTrash(targetPath string) (string, error) {
 }
 
 // EmptyTrash clears the Windows Recycle Bin.
-func EmptyTrash() error {
+func EmptyTrash() []model.RemainingItem {
 	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", "Clear-RecycleBin -Force -ErrorAction SilentlyContinue")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("failed emptying Recycle Bin: %v (%s)", err, strings.TrimSpace(string(out)))
+		return []model.RemainingItem{{
+			Name:   "Recycle Bin",
+			Reason: fmt.Sprintf("%v (%s)", err, strings.TrimSpace(string(out))),
+		}}
 	}
 	return nil
 }

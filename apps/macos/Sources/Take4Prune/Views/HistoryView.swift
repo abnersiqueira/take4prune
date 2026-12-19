@@ -121,9 +121,10 @@ struct HistoryView: View {
                     .foregroundColor(Theme.emerald)
             }
 
-            let names = run.outcomes.filter(\.success).prefix(3).map(\.name).joined(separator: ", ")
+            let freed = run.outcomes.filter { $0.success || $0.reclaimedBytes > 0 }
+            let names = freed.prefix(3).map(\.name).joined(separator: ", ")
             if !names.isEmpty {
-                let extra = run.cleanedCount > 3 ? " +\(run.cleanedCount - 3)" : ""
+                let extra = freed.count > 3 ? " +\(freed.count - 3)" : ""
                 Text(names + extra)
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textSecondary)

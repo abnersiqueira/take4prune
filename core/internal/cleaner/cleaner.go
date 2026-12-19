@@ -26,6 +26,9 @@ var allowedBinaries = map[string]bool{
 	"tmutil": true,
 }
 
+// maxRemainingListed keeps a history.jsonl line well below ReadHistory's line limit.
+const maxRemainingListed = 20
+
 // ValidateTargetPath enforces strict path safety before any deletion or trash move.
 func ValidateTargetPath(p string) error {
 	if strings.TrimSpace(p) == "" {
@@ -105,9 +108,9 @@ func Execute(cfg model.Settings, report model.ScanReport, req model.CleanRequest
 	for _, item := range targets {
 		outcome := cleanItem(cfg, item, req.DryRun)
 		res.Outcomes = append(res.Outcomes, outcome)
+		res.ReclaimedBytes += outcome.ReclaimedBytes // partial failures also free space
 		if outcome.Success {
 			res.CleanedCount++
-			res.ReclaimedBytes += outcome.ReclaimedBytes
 		} else {
 			res.FailedCount++
 		}
@@ -229,12 +232,17 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 		out.ReclaimedBytes = item.SizeBytes
 
 	case model.ActionEmptyTrash:
-		if err := platform.EmptyTrash(); err != nil {
-			out.Error = err.Error()
+		// Measure instead of trusting item.SizeBytes: the scan is older and time-bounded.
+		before := scanner.DirSize(platform.TrashDir())
+		remaining := platform.EmptyTrash()
+		out.ReclaimedBytes = max(before-scanner.DirSize(platform.TrashDir()), 0)
+		if n := len(remaining); n > 0 {
+			out.Error = fmt.Sprintf("%d item(s) could not be removed from the Trash", n)
+			out.RemainingCount = n
+			out.Remaining = remaining[:min(n, maxRemainingListed)]
 			return out
 		}
 		out.Success = true
-		out.ReclaimedBytes = item.SizeBytes
 
 	default:
 		out.Error = fmt.Sprintf("unsupported clean action: %s", item.Action)

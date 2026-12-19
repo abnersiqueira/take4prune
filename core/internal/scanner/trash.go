@@ -32,20 +32,23 @@ func ScanTrash(cfg model.Settings) model.CategoryReport {
 		}
 		return cat
 	}
-	if len(entries) == 0 {
+	count := 0
+	for _, e := range entries {
+		if e.Name() != ".DS_Store" { // Finder keeps it even in an empty Trash
+			count++
+		}
+	}
+	if count == 0 {
 		return cat
 	}
 
 	size := DirSizeBounded(trashDir, 3*time.Second)
-	if size == 0 {
-		return cat
-	}
 
 	cat.Items = append(cat.Items, model.CleanupItem{
 		ID:         MakeItemID(model.CatTrash, "system:trash"),
 		CategoryID: model.CatTrash,
 		Name:       "System Trash",
-		Subtitle:   fmt.Sprintf("%d item(s) in %s", len(entries), FriendlyPath(trashDir)),
+		Subtitle:   fmt.Sprintf("%d item(s) in %s", count, FriendlyPath(trashDir)),
 		Path:       trashDir,
 		SizeBytes:  size,
 		Safety:     model.SafetyReview,

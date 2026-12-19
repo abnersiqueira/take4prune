@@ -11,6 +11,9 @@ final class PruneStore: ObservableObject {
     @Published var history: HistorySummary?
     @Published var isScanning: Bool = false
     @Published var isCleaning: Bool = false
+    @Published var isEmptyingTrash: Bool = false
+    /// Last attempt to empty the Trash, when something stayed behind.
+    @Published var trashFailure: CleanItemOutcome?
     @Published var lastBannerMessage: String?
     @Published var lastError: String?
     @Published var selectedCategoryID: String?
@@ -83,6 +86,10 @@ final class PruneStore: ObservableObject {
         return report.categories.first { $0.id == id }
     }
 
+    var trashCategory: CategoryReport? {
+        report?.categories.first { $0.id == "trash" }
+    }
+
     var isLowDisk: Bool {
         guard let report else { return false }
         let thresholdGB = UInt64(max(settings?.lowDiskThresholdGB ?? 10, 1))
@@ -135,10 +142,19 @@ final class PruneStore: ObservableObject {
         return nil
     }
 
+    /// Runs before a clean publishes its result, because `scan()` clears the messages on screen.
+    private func refreshAfterClean() async {
+        await loadHistory()
+        // A scan that started before the clean ended would leave old numbers on screen.
+        while isScanning { try? await Task.sleep(for: .milliseconds(200)) }
+        await scan()
+    }
+
     func scan() async {
         guard !isScanning else { return }
         isScanning = true
         lastError = nil
+        trashFailure = nil
         defer { isScanning = false }
 
         do {
@@ -160,6 +176,7 @@ final class PruneStore: ObservableObject {
         do {
             let data = try await runEngine(arguments: ["clean", "--safe", "--json"])
             let res = try decoder.decode(CleanResult.self, from: data)
+            await refreshAfterClean()
             if res.cleanedCount > 0 {
                 lastBannerMessage = l10n.reclaimedBanner(Formatters.bytes(res.reclaimedBytes), count: res.cleanedCount)
             } else if res.failedCount > 0 {
@@ -167,8 +184,6 @@ final class PruneStore: ObservableObject {
             } else {
                 lastBannerMessage = l10n.allClean
             }
-            await loadHistory()
-            await scan()
         } catch {
             self.lastError = error.localizedDescription
         }
@@ -178,29 +193,44 @@ final class PruneStore: ObservableObject {
         guard !ids.isEmpty, !isCleaning else { return }
         isCleaning = true
         lastError = nil
+        lastBannerMessage = nil
+        trashFailure = nil
         defer { isCleaning = false }
 
         do {
             let joined = ids.joined(separator: ",")
             let data = try await runEngine(arguments: ["clean", "--ids", joined, "--json"])
             let res = try decoder.decode(CleanResult.self, from: data)
+            await refreshAfterClean()
             let patchCount = res.outcomes.filter { ($0.patchPath ?? "").isEmpty == false }.count
-            if res.cleanedCount > 0 {
+            let trashOutcome = res.outcomes.first { $0.action == "empty_trash" }
+            if let trashOutcome, trashOutcome.success, res.outcomes.count == 1 {
+                lastBannerMessage = l10n.trashEmptied(res.reclaimedBytes)
+            } else if res.cleanedCount > 0 {
                 var msg = l10n.reclaimedBanner(Formatters.bytes(res.reclaimedBytes), count: res.cleanedCount)
                 if patchCount > 0 {
                     msg += " · \(patchCount) .patch"
                 }
                 lastBannerMessage = msg
             }
-            if res.failedCount > 0 {
-                let firstErr = res.outcomes.first(where: { !$0.success })?.error ?? "Some items could not be cleaned"
-                lastError = firstErr
+            if let trashOutcome, !trashOutcome.success {
+                trashFailure = trashOutcome
             }
-            await loadHistory()
-            await scan()
+            if let failed = res.outcomes.first(where: { !$0.success && $0.action != "empty_trash" }) {
+                lastError = failed.error ?? "Some items could not be cleaned"
+            } else if res.outcomes.isEmpty {
+                lastError = l10n.nothingCleanedStale
+            }
         } catch {
             self.lastError = error.localizedDescription
         }
+    }
+
+    func emptyTrash() async {
+        guard !isCleaning, let item = trashCategory?.items.first else { return }
+        isEmptyingTrash = true
+        defer { isEmptyingTrash = false }
+        await cleanItems(ids: [item.id])
     }
 
     func loadHistory() async {

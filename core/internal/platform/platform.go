@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,6 +49,37 @@ func ExpandPath(p string) string {
 		return filepath.Join(HomeDir(), p[2:])
 	}
 	return p
+}
+
+// removeChildren deletes every entry inside dir, returning the ones that stayed and why.
+func removeChildren(dir string) []model.RemainingItem {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return []model.RemainingItem{remainingItem(filepath.Base(dir), err)}
+	}
+	var remaining []model.RemainingItem
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			remaining = append(remaining, remainingItem(e.Name(), err))
+		}
+	}
+	return remaining
+}
+
+func remainingItem(name string, err error) model.RemainingItem {
+	reason := err
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		reason = pathErr.Err
+	}
+	return model.RemainingItem{
+		Name:       name,
+		Reason:     reason.Error(),
+		Permission: errors.Is(err, fs.ErrPermission),
+	}
 }
 
 // CommonEnvPATH returns an augmented PATH so bundled GUI apps find Homebrew, Docker, pnpm, etc.
