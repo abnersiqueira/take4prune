@@ -1,9 +1,11 @@
 package scanner
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -99,16 +101,6 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 				}
 				daysIdle := int(time.Since(lastMod).Hours() / 24)
 				t := lastMod
-				safety, action := model.SafetySafe, model.ActionDeletePath
-				reason := fmt.Sprintf("%s in a project untouched for %d days.", rule.label, daysIdle)
-				recreation := "The next build recreates it automatically."
-				if mayHoldUserFiles(p) {
-					safety, action = model.SafetyReview, model.ActionTrashPath
-					reason = cfg.Tr("O git não ignora tudo nesta pasta.", "Git does not ignore everything in this folder.")
-					recreation = cfg.Tr(
-						"Pode ter arquivos seus, pois o git não confirma que tudo aqui é gerado. Vai para a Lixeira.",
-						"It may hold your own files, since git does not confirm that everything here is generated. It goes to the Trash.")
-				}
 				cat.Items = append(cat.Items, model.CleanupItem{
 					ID:           MakeItemID(model.CatBuildOutput, p),
 					CategoryID:   model.CatBuildOutput,
@@ -116,10 +108,10 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 					Subtitle:     fmt.Sprintf("%s · idle %d days", rule.label, daysIdle),
 					Path:         p,
 					SizeBytes:    size,
-					Safety:       safety,
-					Action:       action,
-					Reason:       reason,
-					Recreation:   recreation,
+					Safety:       model.SafetySafe,
+					Action:       model.ActionDeletePath,
+					Reason:       fmt.Sprintf("%s in a project untouched for %d days.", rule.label, daysIdle),
+					Recreation:   "The next build recreates it automatically.",
 					LastModified: &t,
 				})
 				return filepath.SkipDir
@@ -133,16 +125,70 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 		})
 	}
 
+	reviewUserFiles(cfg, cat.Items)
 	return cat
 }
 
-// mayHoldUserFiles reports whether dist/ or build/, names people also use for sources and assets,
-// has anything git does not ignore. The other build folders are named by the tool that creates them.
-func mayHoldUserFiles(dir string) bool {
+// reviewUserFiles downgrades safe project folders (dependencies, venvs, builds) that may hold the user's work.
+func reviewUserFiles(cfg model.Settings, items []model.CleanupItem) {
+	for i := range items {
+		it := &items[i]
+		if it.Safety != model.SafetySafe {
+			continue
+		}
+		if why := userFilesIn(cfg, it.Path); why != "" {
+			it.Safety = model.SafetyReview
+			it.Action = model.ActionTrashPath
+			it.Reason = why
+			it.Recreation = cfg.Tr(
+				"Pode ter arquivos seus: "+why+". Vai para a Lixeira.",
+				"It may hold your own files: "+why+". It goes to the Trash.")
+		}
+	}
+}
+
+// userFilesIn says why a folder that tools normally recreate may hold the user's work, or "".
+func userFilesIn(cfg model.Settings, dir string) string {
+	if holdsRepo(dir) {
+		return cfg.Tr("contém um repositório git", "it contains a git repository")
+	}
+	// People also use these two names for sources and assets. The others belong to the tool that creates them.
 	name := filepath.Base(dir)
 	if name != "dist" && name != "build" {
-		return false
+		return ""
 	}
-	out, err := RunCommand(5*time.Second, filepath.Dir(dir), "git", "ls-files", "--cached", "--others", "--exclude-standard", "--", name)
-	return err != nil || out != ""
+	parent := filepath.Dir(dir)
+	out, err := RunCommand(5*time.Second, parent, "git", "ls-files", "--cached", "--others", "--exclude-standard", "--", name)
+	if err == nil && out == "" {
+		// If an outer repository ignores the whole project, it says nothing about this folder.
+		_, err = RunCommand(5*time.Second, parent, "git", "check-ignore", "-q", ".")
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 { // 1 means not ignored
+			return ""
+		}
+	}
+	return cfg.Tr("o git não confirma que tudo ali é gerado", "git does not confirm that everything there is generated")
+}
+
+// holdsRepo reports whether dir is or contains a git checkout. A folder it cannot read counts as one.
+func holdsRepo(dir string) bool {
+	if filepath.Base(dir) == ".build" {
+		return false // SwiftPM keeps its own clones there
+	}
+	found := false
+	deadline := time.Now().Add(10 * time.Second)
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d.Name() == ".git" || time.Now().After(deadline) {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found || err != nil
 }

@@ -156,6 +156,11 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 		return out
 	}
 
+	// Git may have failed only during the scan. If it answers now, back up like any other worktree.
+	if item.CategoryID == model.CatWorktrees && item.Action == model.ActionTrashPath && !scanner.InspectWorktree(cfg, item.Path).Unverified {
+		item.Action = model.ActionGitWorktree
+	}
+
 	switch item.Action {
 	case model.ActionDeletePath:
 		if err := ValidateTargetPath(item.Path); err != nil {
@@ -327,7 +332,7 @@ func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (patchPath st
 		}
 	}()
 	fmt.Fprintf(f, "# Take4Prune Worktree Backup Patch\n# Worktree: %s\n# SavedAt:  %s\n", item.Path, time.Now().Format(time.RFC3339))
-	fmt.Fprintf(f, "# Files ignored by git are not here: they went to the Trash with the folder.\n\n")
+	fmt.Fprintf(f, "# Only in the Trash, with the folder: files ignored by git and the full content behind filters such as Git LFS.\n\n")
 
 	// A temporary index lets `git add` include untracked files without touching the worktree's own.
 	index := patchPath + ".index"

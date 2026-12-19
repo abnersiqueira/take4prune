@@ -76,15 +76,8 @@ func MoveToTrash(targetPath string) (string, error) {
 	if err != nil {
 		absPath = targetPath
 	}
-	base := filepath.Base(absPath)
-	name := base
+	name := freeTrashName(filesDir, filepath.Base(absPath))
 	dest := filepath.Join(filesDir, name)
-	if _, err := os.Lstat(dest); err == nil {
-		ext := filepath.Ext(base)
-		stem := strings.TrimSuffix(base, ext)
-		name = fmt.Sprintf("%s-%s%s", stem, time.Now().Format("20060102-150405"), ext)
-		dest = filepath.Join(filesDir, name)
-	}
 	if err := os.Rename(absPath, dest); err != nil {
 		cmd := exec.Command("mv", "-n", absPath, dest)
 		if out, mvErr := cmd.CombinedOutput(); mvErr != nil {

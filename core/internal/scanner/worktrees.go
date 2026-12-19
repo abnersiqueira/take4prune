@@ -229,7 +229,8 @@ func (st *WorktreeState) inspect(cfg model.Settings, dir string) string {
 		st.RepoRoot = filepath.Dir(commonDir)
 	}
 	// A linked worktree's .git is a file, so LatestActivityTime cannot see its metadata.
-	for _, name := range []string{"HEAD", "index", filepath.Join("logs", "HEAD")} {
+	// Not logs/HEAD: git gc rewrites it in every worktree.
+	for _, name := range []string{"HEAD", "index", "COMMIT_EDITMSG"} {
 		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(st.LastActivity) {
 			st.LastActivity = info.ModTime()
 		}
@@ -247,7 +248,8 @@ func (st *WorktreeState) inspect(cfg model.Settings, dir string) string {
 	ignored := ""
 	for _, entry := range strings.Split(status, "\x00") {
 		if p, ok := strings.CutPrefix(entry, "!! "); ok {
-			if ignored == "" && !isRegenerable(filepath.Join(dir, p)) {
+			full := filepath.Join(dir, p)
+			if ignored == "" && (!isRegenerable(full) || holdsRepo(full)) {
 				ignored = p
 			}
 		} else if entry != "" {
@@ -321,6 +323,7 @@ func (st *WorktreeState) inspect(cfg model.Settings, dir string) string {
 	if days <= 0 {
 		days = 7
 	}
+	days = min(days, 36500) // a larger value would overflow time.Duration
 	idle := max(time.Duration(days)*24*time.Hour, time.Duration(cfg.WorktreeRecentHours)*time.Hour)
 	if st.LastActivity.IsZero() || time.Since(st.LastActivity) < idle {
 		return fmt.Sprintf(cfg.Tr("usado há menos de %d dia(s)", "used less than %d day(s) ago"), int(idle.Hours()+23)/24)
@@ -365,16 +368,16 @@ func isRegenerable(p string) bool {
 // NotSafeNow re-checks an item that a scan marked safe, since that scan may be old.
 // It returns why the item no longer qualifies, or "" if it still does.
 func NotSafeNow(cfg model.Settings, item model.CleanupItem) string {
-	if item.Path != "" && IsExcluded(item.Path, cfg.ExcludePaths) {
-		return cfg.Tr("está na lista de ignorados", "it is on the ignored list")
+	for _, ex := range cfg.ExcludePaths {
+		if item.Path != "" && ex != "" && (IsExcluded(item.Path, []string{ex}) || IsExcluded(platform.ExpandPath(ex), []string{item.Path})) {
+			return cfg.Tr("está na lista de ignorados ou contém um item dela", "it is on the ignored list or contains something that is")
+		}
 	}
 	switch item.CategoryID {
 	case model.CatWorktrees:
 		return InspectWorktree(cfg, item.Path).Review
-	case model.CatBuildOutput:
-		if mayHoldUserFiles(item.Path) {
-			return cfg.Tr("pode ter arquivos seus", "it may hold your own files")
-		}
+	case model.CatNodeModules, model.CatDevRuntimes, model.CatBuildOutput:
+		return userFilesIn(cfg, item.Path)
 	case model.CatAppCaches:
 		if hasLocalHistory(item.Path) {
 			return cfg.Tr("contém o Histórico Local da IDE", "it contains the IDE's Local History")

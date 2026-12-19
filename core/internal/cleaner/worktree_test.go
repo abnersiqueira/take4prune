@@ -540,3 +540,177 @@ func TestOldScanNeverPrunesContainersOrExcludedPathsAsSafe(t *testing.T) {
 		t.Error("deleted a path the user excluded after the scan")
 	}
 }
+
+func TestReviewReasonFollowsTheAppLanguage(t *testing.T) {
+	s := newSandbox(t)
+	wt := s.worktree("wt")
+	s.write(filepath.Join(wt, ".env"), "SECRET=1\n")
+	for lang, want := range map[string]string{"pt-BR": "arquivo ignorado pelo git: .env", "en": "file ignored by git: .env", "": "file ignored by git: .env"} {
+		t.Setenv("TAKE4PRUNE_LANG", lang)
+		if _, item := s.scan(wt); item.Subtitle != "Conductor · "+want {
+			t.Errorf("%q: got %q, want %q", lang, item.Subtitle, want)
+		}
+	}
+}
+
+// clone puts a repository with work that exists nowhere else inside dir.
+func (s sandbox) clone(dir string) {
+	s.t.Helper()
+	s.git(platform.HomeDir(), "clone", "-q", filepath.Join(platform.HomeDir(), "remote.git"), dir)
+	s.commit(dir, "only here")
+}
+
+func TestRepositoryInsideRegenerableFolderIsNeverSafe(t *testing.T) {
+	for folder, scan := range map[string]scanner.ScannerFunc{
+		"node_modules/lib": scanner.ScanNodeModules,
+		".venv/src/lib":    scanner.ScanDevRuntimes,
+		"dist":             scanner.ScanBuildOutput,
+	} {
+		t.Run(folder, func(t *testing.T) {
+			s := newSandbox(t)
+			top := strings.Split(folder, "/")[0]
+			s.write(filepath.Join(s.repo, "package.json"), "{}")
+			if top == ".venv" {
+				s.write(filepath.Join(s.repo, top, "pyvenv.cfg"), "")
+			}
+			clone := filepath.Join(s.repo, folder)
+			s.clone(clone)
+			s.write(filepath.Join(clone, "large.bin"), strings.Repeat("l", 11*1024*1024))
+			s.age(s.repo, 30*24*time.Hour)
+			s.cfg.ScanRoots = []string{filepath.Dir(s.repo)}
+			cat := scan(s.cfg)
+			if len(cat.Items) != 1 || cat.Items[0].Safety != model.SafetyReview || cat.Items[0].Action != model.ActionTrashPath {
+				t.Fatalf("expected one review item that goes to the Trash, got %+v", cat.Items)
+			}
+			cat.Items[0].Safety = model.SafetySafe
+			cat.Items[0].Action = model.ActionDeletePath
+			if out := s.clean(model.ScanReport{Categories: []model.CategoryReport{cat}}, true); out.Success || !exists(clone) {
+				t.Errorf("an old scan deleted the repository: %+v", out)
+			}
+		})
+		t.Run("worktree/"+folder, func(t *testing.T) {
+			s := newSandbox(t)
+			s.write(filepath.Join(s.repo, ".gitignore"), "node_modules/\n.venv/\ndist/\n")
+			s.write(filepath.Join(s.repo, "package.json"), "{}")
+			s.git(s.repo, "add", "-A")
+			s.git(s.repo, "commit", "-qm", "ignore")
+			s.git(s.repo, "push", "-q", "origin", "main")
+			wt := s.worktree("wt")
+			s.clone(filepath.Join(wt, folder))
+			s.write(filepath.Join(wt, ".venv", "pyvenv.cfg"), "")
+			s.age(wt, week)
+			if _, item := s.scan(wt); item.Safety != model.SafetyReview {
+				t.Errorf("expected review, got %s", item.Safety)
+			}
+		})
+	}
+}
+
+// A dotfiles repository that ignores everything says nothing about a project's build folder.
+func TestBuildFolderOfAnIgnoredProjectIsNeverSafe(t *testing.T) {
+	s := newSandbox(t)
+	s.git(platform.HomeDir(), "init", "-q")
+	s.write(filepath.Join(platform.HomeDir(), ".gitignore"), "*\n")
+	project := filepath.Join(platform.HomeDir(), "src", "plain")
+	s.write(filepath.Join(project, "package.json"), "{}")
+	s.write(filepath.Join(project, "build", "icon.psd"), strings.Repeat("i", 6*1024*1024))
+	s.age(project, 30*24*time.Hour)
+	s.cfg.ScanRoots = []string{filepath.Dir(project)}
+	if cat := scanner.ScanBuildOutput(s.cfg); len(cat.Items) != 1 || cat.Items[0].Safety != model.SafetyReview {
+		t.Errorf("expected one review item, got %+v", cat.Items)
+	}
+}
+
+func TestOldLocalHistoryLayoutIsNeverSafe(t *testing.T) {
+	s := newSandbox(t)
+	s.write(filepath.Join(platform.AppCacheDir(), "AndroidStudio4.0", "LocalHistory", "changes.storageData"), strings.Repeat("h", 6*1024*1024))
+	if cat := scanner.ScanAppCaches(s.cfg); len(cat.Items) != 1 || cat.Items[0].Safety != model.SafetyReview {
+		t.Errorf("expected one review item, got %+v", cat.Items)
+	}
+}
+
+func TestGitFailureDuringTheScanDoesNotSkipTheBackup(t *testing.T) {
+	s := newSandbox(t)
+	wt := s.worktree("wt")
+	s.write(filepath.Join(wt, "new.txt"), "only copy\n")
+	link, err := os.ReadFile(filepath.Join(wt, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.write(filepath.Join(wt, ".git"), "gitdir: /nonexistent\n")
+	report, _ := s.scan(wt)
+	s.write(filepath.Join(wt, ".git"), string(link))
+	if out := s.clean(report, false); !out.Success || out.PatchPath == "" {
+		t.Errorf("expected a patch once git answers again: %+v", out)
+	}
+}
+
+// A repository deleted by hand leaves worktrees git cannot read; they still can go to the Trash.
+func TestOrphanWorktreeGoesToTheTrash(t *testing.T) {
+	s := newSandbox(t)
+	wt := s.worktree("wt")
+	s.write(filepath.Join(wt, "new.txt"), "only copy\n")
+	if err := os.RemoveAll(s.repo); err != nil {
+		t.Fatal(err)
+	}
+	report, _ := s.scan(wt)
+	if out := s.clean(report, false); !out.Success || !exists(filepath.Join(out.TrashedTo, "new.txt")) {
+		t.Errorf("expected the folder in the Trash: %+v", out)
+	}
+}
+
+func TestTrashNeverMixesItemsWithTheSameName(t *testing.T) {
+	s := newSandbox(t)
+	seen := map[string]bool{}
+	for _, parent := range []string{"a", "b", "c", "d"} {
+		file := filepath.Join(platform.HomeDir(), "x", parent, "same.bin")
+		dir := filepath.Join(platform.HomeDir(), "x", parent, "main")
+		s.write(file, parent)
+		s.write(filepath.Join(dir, "name.txt"), parent)
+		for _, path := range []string{file, dir} {
+			dest, err := platform.MoveToTrash(path)
+			if err != nil || seen[dest] {
+				t.Fatalf("%s: dest %q (seen: %v), err %v", path, dest, seen[dest], err)
+			}
+			seen[dest] = true
+			if path == dir {
+				dest = filepath.Join(dest, "name.txt")
+			}
+			if got, _ := os.ReadFile(dest); string(got) != parent {
+				t.Errorf("%s holds %q, want %q", dest, got, parent)
+			}
+		}
+	}
+}
+
+func TestGitGCInTheRepositoryDoesNotMakeItsWorktreesLookActive(t *testing.T) {
+	s := newSandbox(t)
+	wt := s.worktree("wt")
+	s.age(wt, week)
+	s.git(s.repo, "gc", "-q")
+	if _, item := s.scan(wt); item.Safety != model.SafetySafe {
+		t.Errorf("expected safe, got %+v", item)
+	}
+}
+
+func TestHugeIdleLimitNeverMeansSafe(t *testing.T) {
+	s := newSandbox(t)
+	s.cfg.WorktreeAutoDays = 200000
+	wt := s.worktree("wt")
+	s.age(wt, 5*time.Hour)
+	if _, item := s.scan(wt); item.Safety != model.SafetyReview {
+		t.Errorf("expected review, got %s", item.Safety)
+	}
+}
+
+func TestExcludedPathInsideSafeItemIsKept(t *testing.T) {
+	s := newSandbox(t)
+	logs := filepath.Join(platform.HomeDir(), "Library", "Logs")
+	kept := filepath.Join(logs, "Mine", "a.log")
+	s.write(kept, "a")
+	s.cfg.ExcludePaths = []string{filepath.Dir(kept)}
+	item := model.CleanupItem{ID: "logs", Path: logs, Safety: model.SafetySafe, Action: model.ActionDeletePath}
+	if out := s.clean(model.ScanReport{Categories: []model.CategoryReport{{Items: []model.CleanupItem{item}}}}, true); out.Success || !exists(kept) {
+		t.Errorf("deleted a path on the ignored list: %+v", out)
+	}
+}

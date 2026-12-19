@@ -197,6 +197,7 @@ func ScanDevRuntimes(cfg model.Settings) model.CategoryReport {
 			return nil
 		})
 	}
+	reviewUserFiles(cfg, cat.Items)
 
 	// Old NVM Node versions (keep currently active version untouched!)
 	nvmDir := filepath.Join(home, ".nvm", "versions", "node")

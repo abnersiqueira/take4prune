@@ -122,8 +122,14 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 	return cat
 }
 
-// hasLocalHistory detects JetBrains and Android Studio caches, which also store Local History.
+// hasLocalHistory detects JetBrains and Android Studio caches, which also store Local History:
+// in <dir>/<version>/LocalHistory or, for older versions, <dir>/LocalHistory.
 func hasLocalHistory(dir string) bool {
-	found, _ := filepath.Glob(filepath.Join(dir, "*", "LocalHistory"))
-	return len(found) > 0
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.Name() == "LocalHistory" || pathExists(filepath.Join(dir, e.Name(), "LocalHistory")) {
+			return true
+		}
+	}
+	return false
 }

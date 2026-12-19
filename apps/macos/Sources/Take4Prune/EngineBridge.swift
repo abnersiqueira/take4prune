@@ -171,6 +171,7 @@ final class PruneStore: ObservableObject {
         guard !isCleaning else { return }
         isCleaning = true
         lastError = nil
+        lastBannerMessage = nil
         defer { isCleaning = false }
 
         do {
@@ -183,7 +184,9 @@ final class PruneStore: ObservableObject {
                 lastBannerMessage = l10n.allClean
             }
             if let failed = res.outcomes.first(where: { !$0.success }) {
-                lastError = failed.error ?? "Failed to clean \(res.failedCount) item(s)"
+                // The error hides the banner, so it also says what was reclaimed.
+                lastError = [lastBannerMessage, failed.error].compactMap { $0 }.joined(separator: " · ")
+                lastBannerMessage = nil
             }
         } catch {
             self.lastError = error.localizedDescription
