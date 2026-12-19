@@ -26,7 +26,7 @@
 | 13 | **Git debris** | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc --prune=now`. |
 | 14 | **Old projects** | Review | Software repos untouched for ≥ 90 days. Always moves to Trash. |
 | 15 | **Local AI models** | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
-| 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. |
+| 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. Emptied only on request (**Empty Trash** on the macOS main screen), permanently. |
 
 ## v0.2.0 Highlights
 - **Launch at Login** (`SMAppService.mainApp`) + **Daily Safe Auto-Clean** (`LaunchAgent` + background timer)

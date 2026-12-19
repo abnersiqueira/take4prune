@@ -140,7 +140,7 @@ func cmdClean(args []string) {
 	})
 
 	// After a real clean, refresh baseline so Growth Radar measures growth *after* cleaning
-	if !*dryRun && res.CleanedCount > 0 {
+	if !*dryRun && (res.CleanedCount > 0 || res.ReclaimedBytes > 0) {
 		freshReport := scanner.RunFullScan(cfg, "")
 		_ = saveScanFile(config.BaselineScanPath(), freshReport)
 		_ = saveScanFile(config.LastScanCachePath(), freshReport)
@@ -171,6 +171,12 @@ func cmdClean(args []string) {
 			extra += " [trashed]"
 		}
 		fmt.Printf("  - %-36s %10s  %s%s\n", o.Name, formatBytes(o.ReclaimedBytes), status, extra)
+		for _, r := range o.Remaining {
+			fmt.Printf("      left: %s (%s)\n", r.Name, r.Reason)
+		}
+		if more := o.RemainingCount - len(o.Remaining); more > 0 {
+			fmt.Printf("      ... and %d more\n", more)
+		}
 	}
 }
 

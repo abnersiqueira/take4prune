@@ -127,7 +127,15 @@ type CleanRequest struct {
 	DryRun   bool     `json:"dry_run"`
 }
 
+// RemainingItem is something a clean tried to remove but could not.
+type RemainingItem struct {
+	Name       string `json:"name"`
+	Reason     string `json:"reason"`
+	Permission bool   `json:"permission"`
+}
+
 // CleanItemOutcome records the result of cleaning one item.
+// A partial failure has Success=false and ReclaimedBytes > 0.
 type CleanItemOutcome struct {
 	ItemID         string `json:"item_id"`
 	Name           string `json:"name"`
@@ -139,6 +147,9 @@ type CleanItemOutcome struct {
 	PatchPath      string `json:"patch_path,omitempty"`
 	TrashedTo      string `json:"trashed_to,omitempty"`
 	Error          string `json:"error,omitempty"`
+
+	Remaining      []RemainingItem `json:"remaining,omitempty"` // capped; RemainingCount is the full count
+	RemainingCount int             `json:"remaining_count,omitempty"`
 }
 
 // CleanResult summarizes a clean execution.

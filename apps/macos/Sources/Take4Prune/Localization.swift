@@ -45,6 +45,58 @@ struct L10n {
     var cleaning: String { isPT ? "Limpando…" : "Cleaning…" }
     var lowDiskBadge: String { isPT ? "Disco baixo" : "Low disk" }
 
+    // Trash
+    var trashTitle: String { categoryTitle("trash", fallback: "Trash") }
+    var emptyTrash: String { isPT ? "Esvaziar Lixeira" : "Empty Trash" }
+    var emptyingTrash: String { isPT ? "Esvaziando…" : "Emptying…" }
+    var trashIsEmpty: String { isPT ? "Vazia" : "Empty" }
+    var trashHasItems: String { isPT ? "Tem itens" : "Has items" }
+    var trashUnreadable: String {
+        isPT
+            ? "Não foi possível ler a Lixeira. Pode faltar o Acesso Total ao Disco."
+            : "Could not read the Trash. Full Disk Access may be missing."
+    }
+    var confirmTrashTitle: String { isPT ? "Esvaziar a Lixeira?" : "Empty the Trash?" }
+    func confirmTrashMsg(_ bytes: Int64) -> String {
+        let size = bytes > 0 ? " (~\(Formatters.bytes(bytes)))" : ""
+        return isPT
+            ? "Tudo o que estiver na Lixeira será apagado permanentemente, inclusive o que entrou depois da última verificação\(size). Esta ação não pode ser desfeita."
+            : "Everything in the Trash will be permanently deleted, including anything added since the last scan\(size). This cannot be undone."
+    }
+    func trashEmptied(_ bytes: Int64) -> String {
+        let base = isPT ? "Lixeira esvaziada" : "Trash emptied"
+        guard bytes > 0 else { return base }
+        return base + (isPT ? ": \(Formatters.bytes(bytes)) liberados" : ": \(Formatters.bytes(bytes)) reclaimed")
+    }
+    func trashPartial(_ bytes: Int64) -> String {
+        guard bytes > 0 else {
+            return isPT ? "Não foi possível esvaziar a Lixeira." : "The Trash could not be emptied."
+        }
+        return isPT
+            ? "A Lixeira não foi totalmente esvaziada. \(Formatters.bytes(bytes)) liberados. Ficou:"
+            : "The Trash was not fully emptied. \(Formatters.bytes(bytes)) reclaimed. Left behind:"
+    }
+    func remainingReason(_ item: RemainingItem) -> String {
+        guard item.permission else { return item.reason }
+        return isPT ? "sem permissão para apagar" : "no permission to delete"
+    }
+    func andMore(_ n: Int) -> String { isPT ? "e mais \(n)" : "and \(n) more" }
+    var trashPermissionHint: String {
+        isPT
+            ? "Pode ser um arquivo bloqueado, de outro usuário ou falta de Acesso Total ao Disco. Vale conferir essa permissão nos Ajustes."
+            : "It may be a locked file, another user's file, or missing Full Disk Access. That permission is worth checking in System Settings."
+    }
+    var trashBusy: String {
+        isPT
+            ? "Outra limpeza está em andamento. A Lixeira não foi esvaziada."
+            : "Another clean is running. The Trash was not emptied."
+    }
+    var nothingCleanedStale: String {
+        isPT
+            ? "Nada foi apagado: a última verificação estava desatualizada. Tente de novo."
+            : "Nothing was deleted: the last scan was out of date. Try again."
+    }
+
     // Growth radar
     var growthRadarTitle: String { isPT ? "Radar de crescimento" : "Growth radar" }
     func sinceTime(_ time: String) -> String { isPT ? "Desde \(time)" : "Since \(time)" }

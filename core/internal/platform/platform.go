@@ -1,6 +1,9 @@
 package platform
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,6 +50,57 @@ func ExpandPath(p string) string {
 		return filepath.Join(HomeDir(), p[2:])
 	}
 	return p
+}
+
+// ReadTrash lists the Trash, refusing one whose contents would live somewhere else.
+func ReadTrash() ([]os.DirEntry, error) {
+	return readRealDir(TrashDir())
+}
+
+// readRealDir refuses symlinks and relative paths (HOME unset), so emptying never reaches other folders.
+func readRealDir(dir string) ([]os.DirEntry, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("refusing non-absolute path: %s", dir)
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("refusing %s: it is a link or not a folder", dir)
+	}
+	return os.ReadDir(dir)
+}
+
+// removeChildren deletes every entry inside dir, returning the ones that stayed and why.
+func removeChildren(dir string) []model.RemainingItem {
+	entries, err := readRealDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return []model.RemainingItem{remainingItem(filepath.Base(dir), err)}
+	}
+	var remaining []model.RemainingItem
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			remaining = append(remaining, remainingItem(e.Name(), err))
+		}
+	}
+	return remaining
+}
+
+func remainingItem(name string, err error) model.RemainingItem {
+	reason := err
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		reason = pathErr.Err
+	}
+	return model.RemainingItem{
+		Name:       name,
+		Reason:     reason.Error(),
+		Permission: errors.Is(err, fs.ErrPermission),
+	}
 }
 
 // CommonEnvPATH returns an augmented PATH so bundled GUI apps find Homebrew, Docker, pnpm, etc.

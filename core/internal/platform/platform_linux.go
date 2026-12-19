@@ -98,18 +98,13 @@ func MoveToTrash(targetPath string) (string, error) {
 	return dest, nil
 }
 
-// EmptyTrash clears FreeDesktop Trash files and metadata.
-func EmptyTrash() error {
-	for _, dir := range []string{TrashDir(), trashInfoDir()} {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
-		}
+// EmptyTrash clears FreeDesktop Trash files and metadata, returning the files that stayed.
+func EmptyTrash() []model.RemainingItem {
+	remaining := removeChildren(TrashDir())
+	if len(remaining) == 0 { // files that stayed still need their metadata to be restored
+		_ = removeChildren(trashInfoDir())
 	}
-	return nil
+	return remaining
 }
 
 func ExtraBinaryPaths() string {
