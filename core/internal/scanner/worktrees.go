@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -25,7 +24,7 @@ type discoveredWorktree struct {
 
 // ScanWorktrees finds AI coding agent worktrees (Claude, Codex, Cursor, Conductor, T3, Antigravity, Orca)
 // supporting both 1-level (<root>/<wt>) and 2-level (<root>/<repo>/<wt>) directory layouts.
-// Only clean, pushed, idle worktrees are marked Safe; dirty, unpushed, recent, or uncertain ones are Review.
+// Only worktrees that InspectWorktree proves clean, pushed and idle are marked Safe.
 func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatWorktrees,
@@ -117,8 +116,6 @@ func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 	}
 
 	seen := map[string]bool{}
-	recentCutoff := time.Now().Add(-time.Duration(cfg.WorktreeRecentHours) * time.Hour)
-
 	for _, wt := range candidates {
 		if seen[wt.path] || IsExcluded(wt.path, cfg.ExcludePaths) {
 			continue
@@ -130,59 +127,42 @@ func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 			continue
 		}
 
-		mtime := LatestActivityTime(wt.path)
-		isRecent := !mtime.IsZero() && mtime.After(recentCutoff)
-		gitInfo := inspectWorktreeGit(wt.path)
-
+		st := InspectWorktree(cfg, wt.path)
 		safety := model.SafetySafe
 		action := model.ActionGitWorktree
-		reason := fmt.Sprintf("Idle %s worktree with clean git state.", wt.source)
-		recreation := "The branch stays in the repository; the agent can create a new worktree anytime."
-		subtitle := wt.source + " · " + FriendlyPath(wt.path)
-
-		if !gitInfo.isGit {
+		reason := cfg.Tr("parado, sem alterações e já enviado", "idle, clean and pushed")
+		recreation := cfg.Tr(
+			"O branch continua no repositório; o agente pode criar outro worktree quando precisar.",
+			"The branch stays in the repository; the agent can create a new worktree anytime.")
+		if st.Review != "" {
 			safety = model.SafetyReview
-			action = model.ActionTrashPath
-			reason = fmt.Sprintf("%s folder without git metadata — review before removing.", wt.source)
-			recreation = "Moves to Trash so you can restore it until you empty the Trash."
-			subtitle = wt.source + " · non-git workspace"
-		} else if gitInfo.statusUnknown {
-			safety = model.SafetyReview
-			reason = "Could not verify git status — marked for review to keep your changes safe."
-			recreation = "Moves to Trash or saves a patch backup before removal."
-			subtitle = wt.source + " · status unverified"
-		} else if gitInfo.dirty {
-			safety = model.SafetyReview
-			reason = fmt.Sprintf("%s worktree has uncommitted changes.", wt.source)
-			recreation = "Take4Prune saves a .patch backup before removal; if backup fails, nothing is removed."
-			subtitle = wt.source + " · uncommitted changes"
-		} else if gitInfo.unpushedCommits > 0 {
-			safety = model.SafetyReview
-			reason = fmt.Sprintf("Worktree has %d unpushed commit(s).", gitInfo.unpushedCommits)
-			recreation = "Review or push commits before removing this worktree."
-			subtitle = fmt.Sprintf("%s · %d unpushed commit(s)", wt.source, gitInfo.unpushedCommits)
-		} else if isRecent {
-			safety = model.SafetyReview
-			reason = fmt.Sprintf("Modified within the last %d hours — may still be active.", cfg.WorktreeRecentHours)
-			recreation = "Check that no agent is currently running in this worktree."
-			subtitle = wt.source + " · recently active"
+			reason = st.Review
+			recreation = cfg.Tr(
+				"Se você remover, a pasta inteira vai para a Lixeira.",
+				"If you remove it, the whole folder goes to the Trash.")
+			if st.Unverified {
+				action = model.ActionTrashPath // no git to write a patch with
+			} else if st.Dirty {
+				recreation += cfg.Tr(
+					" Antes, as alterações e os arquivos novos são salvos em um .patch; se isso falhar, nada é removido.",
+					" First, changes and new files are saved to a .patch; if that fails, nothing is removed.")
+			}
 		}
 
-		t := mtime
 		cat.Items = append(cat.Items, model.CleanupItem{
 			ID:           MakeItemID(model.CatWorktrees, wt.path),
 			CategoryID:   model.CatWorktrees,
 			Name:         wt.name,
-			Subtitle:     subtitle,
+			Subtitle:     wt.source + " · " + reason,
 			Path:         wt.path,
 			SizeBytes:    size,
 			Safety:       safety,
 			Action:       action,
 			Reason:       reason,
 			Recreation:   recreation,
-			LastModified: &t,
-			HasChanges:   gitInfo.dirty,
-			RepoRoot:     gitInfo.repoRoot,
+			LastModified: &st.LastActivity,
+			HasChanges:   st.Dirty,
+			RepoRoot:     st.RepoRoot,
 			AgentSource:  wt.source,
 		})
 	}
@@ -191,52 +171,218 @@ func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 }
 
 func hasGitMarker(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return pathExists(filepath.Join(dir, ".git"))
+}
+
+func pathExists(p string) bool {
+	_, err := os.Lstat(p)
 	return err == nil
 }
 
-type worktreeGitInfo struct {
-	isGit           bool
-	dirty           bool
-	statusUnknown   bool
-	unpushedCommits int
-	repoRoot        string
+// WorktreeState describes what removing a worktree could destroy.
+type WorktreeState struct {
+	Review       string // why it needs review; empty only when every check proved it safe
+	Unverified   bool   // git gave no usable answer
+	Dirty        bool   // has changes or untracked files that a patch can save
+	RepoRoot     string // where to run `git worktree remove`
+	LastActivity time.Time
 }
 
-// inspectWorktreeGit checks uncommitted changes, unpushed commits, and parent git repo root.
-func inspectWorktreeGit(dir string) worktreeGitInfo {
+// InspectWorktree decides whether dir is safe to remove. Any git error or doubt means review.
+func InspectWorktree(cfg model.Settings, dir string) WorktreeState {
+	st := WorktreeState{LastActivity: LatestActivityTime(dir)}
+	st.Review = st.inspect(cfg, dir)
+	return st
+}
+
+func (st *WorktreeState) inspect(cfg model.Settings, dir string) string {
+	unverified := func() string {
+		st.Unverified = true
+		return cfg.Tr("não foi possível verificar o git", "could not verify git")
+	}
+	git := func(args ...string) (string, error) {
+		// Without optional locks, scanning neither touches the index nor gets in the way of a running agent.
+		return RunCommand(5*time.Second, dir, "git", append([]string{"--no-optional-locks"}, args...)...)
+	}
+
 	if !hasGitMarker(dir) {
-		return worktreeGitInfo{isGit: false}
+		st.Unverified = true
+		return cfg.Tr("pasta sem dados do git", "folder without git data")
 	}
-	info := worktreeGitInfo{isGit: true}
-	if !CommandExists("git") {
-		info.statusUnknown = true
-		return info
+	out, err := git("rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir")
+	paths := strings.Split(strings.TrimSpace(out), "\n")
+	if err != nil || len(paths) != 3 {
+		return unverified()
+	}
+	for i, p := range paths {
+		if !filepath.IsAbs(p) {
+			paths[i] = filepath.Join(dir, p)
+		}
+	}
+	gitDir, commonDir := paths[1], paths[2]
+	// With a broken .git, git answers for whatever repository contains the folder.
+	if !sameFile(paths[0], dir) {
+		return unverified()
+	}
+	st.RepoRoot = commonDir // a bare repository
+	if filepath.Base(commonDir) == ".git" {
+		st.RepoRoot = filepath.Dir(commonDir)
+	}
+	// A linked worktree's .git is a file, so LatestActivityTime cannot see its metadata.
+	for _, name := range []string{"HEAD", "index", filepath.Join("logs", "HEAD")} {
+		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(st.LastActivity) {
+			st.LastActivity = info.ModTime()
+		}
 	}
 
-	out, err := RunCommand(3*time.Second, dir, "git", "status", "--porcelain")
+	// Explicit flags, because the user's config can hide untracked files.
+	status, err := git("status", "--porcelain", "-z", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
 	if err != nil {
-		info.statusUnknown = true
-		return info
+		return unverified()
 	}
-	info.dirty = strings.TrimSpace(out) != ""
-
-	// Check unpushed commits against upstream if configured
-	if revOut, err := RunCommand(2*time.Second, dir, "git", "rev-list", "--count", "@{u}..HEAD"); err == nil {
-		if n, err := strconv.Atoi(strings.TrimSpace(revOut)); err == nil && n > 0 {
-			info.unpushedCommits = n
+	files, err := git("ls-files", "-v", "-s", "-z")
+	if err != nil {
+		return unverified()
+	}
+	ignored := ""
+	for _, entry := range strings.Split(status, "\x00") {
+		if p, ok := strings.CutPrefix(entry, "!! "); ok {
+			if ignored == "" && !isRegenerable(filepath.Join(dir, p)) {
+				ignored = p
+			}
+		} else if entry != "" {
+			st.Dirty = true
+		}
+	}
+	for _, entry := range strings.Split(files, "\x00") {
+		// Lowercase (assume-unchanged) and S (skip-worktree) hide edits from git status.
+		if entry != "" && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
+			st.Dirty = true
 		}
 	}
 
-	commonDir, err := RunCommand(2*time.Second, dir, "git", "rev-parse", "--git-common-dir")
-	if err == nil {
-		cd := strings.TrimSpace(commonDir)
-		if !filepath.IsAbs(cd) {
-			cd = filepath.Clean(filepath.Join(dir, cd))
-		}
-		if filepath.Base(cd) == ".git" {
-			info.repoRoot = filepath.Dir(cd)
+	if sameFile(gitDir, commonDir) {
+		return cfg.Tr("repositório independente", "standalone repository")
+	}
+	if st.Dirty {
+		return cfg.Tr("alterações ou arquivos fora de commit", "uncommitted changes or files")
+	}
+	if ignored != "" {
+		return cfg.Tr("arquivo ignorado pelo git: ", "file ignored by git: ") + ignored
+	}
+	if HasNestedRepo(dir, files) {
+		return cfg.Tr("contém outro repositório git", "contains another git repository")
+	}
+	if pathExists(filepath.Join(gitDir, "locked")) {
+		return cfg.Tr("bloqueado com git worktree lock", "locked with git worktree lock")
+	}
+	for _, name := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"} {
+		if pathExists(filepath.Join(gitDir, name)) {
+			return cfg.Tr("operação do git pela metade", "unfinished git operation")
 		}
 	}
-	return info
+
+	out, err = git("rev-list", "--count", "HEAD", "--not", "--remotes")
+	if err != nil {
+		return unverified()
+	}
+	if n := strings.TrimSpace(out); n != "0" {
+		return cfg.Tr("commits não enviados: ", "unpushed commits: ") + n
+	}
+	// Commits made on a detached HEAD and left behind live only in this worktree's reflog.
+	// Those also in the branch's reflog (amends, resets) survive the removal.
+	log, err := git("log", "-g", "--format=%H", "HEAD")
+	if err != nil {
+		return unverified()
+	}
+	branchLog := ""
+	if branch, err := git("symbolic-ref", "-q", "HEAD"); err == nil {
+		if branchLog, err = git("log", "-g", "--format=%H", strings.TrimSpace(branch)); err != nil {
+			return unverified()
+		}
+	}
+	args := []string{"rev-list", "--count"}
+	for _, sha := range strings.Fields(log) {
+		if !strings.Contains(branchLog, sha) {
+			args = append(args, sha)
+		}
+	}
+	if len(args) > 2 {
+		out, err = git(append(args, "--not", "--branches", "--tags", "--remotes")...)
+		if err != nil {
+			return unverified()
+		}
+		if n := strings.TrimSpace(out); n != "0" {
+			return cfg.Tr("commits fora de qualquer branch: ", "commits outside any branch: ") + n
+		}
+	}
+
+	days := cfg.WorktreeAutoDays
+	if days <= 0 {
+		days = 7
+	}
+	idle := max(time.Duration(days)*24*time.Hour, time.Duration(cfg.WorktreeRecentHours)*time.Hour)
+	if st.LastActivity.IsZero() || time.Since(st.LastActivity) < idle {
+		return fmt.Sprintf(cfg.Tr("usado há menos de %d dia(s)", "used less than %d day(s) ago"), int(idle.Hours()+23)/24)
+	}
+	return ""
+}
+
+func sameFile(a, b string) bool {
+	ai, errA := os.Stat(a)
+	bi, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ai, bi)
+}
+
+// HasNestedRepo reports whether `git ls-files -s -z` output has a gitlink checked out under dir.
+func HasNestedRepo(dir, files string) bool {
+	for _, entry := range strings.Split(files, "\x00") {
+		meta, path, _ := strings.Cut(entry, "\t")
+		if strings.Contains(meta, "160000 ") && hasGitMarker(filepath.Join(dir, path)) {
+			return true
+		}
+	}
+	return false
+}
+
+// isRegenerable accepts only what the other categories already treat as recreated by tools.
+func isRegenerable(p string) bool {
+	name := filepath.Base(p)
+	switch name {
+	case "node_modules", ".DS_Store":
+		return true
+	case ".venv", "venv":
+		return pathExists(filepath.Join(p, "pyvenv.cfg"))
+	}
+	for _, rule := range buildRules {
+		if name == rule.dirName && (rule.markerFile == "" || pathExists(filepath.Join(filepath.Dir(p), rule.markerFile))) {
+			return true
+		}
+	}
+	return false
+}
+
+// NotSafeNow re-checks an item that a scan marked safe, since that scan may be old.
+// It returns why the item no longer qualifies, or "" if it still does.
+func NotSafeNow(cfg model.Settings, item model.CleanupItem) string {
+	if item.Path != "" && IsExcluded(item.Path, cfg.ExcludePaths) {
+		return cfg.Tr("está na lista de ignorados", "it is on the ignored list")
+	}
+	switch item.CategoryID {
+	case model.CatWorktrees:
+		return InspectWorktree(cfg, item.Path).Review
+	case model.CatBuildOutput:
+		if mayHoldUserFiles(item.Path) {
+			return cfg.Tr("pode ter arquivos seus", "it may hold your own files")
+		}
+	case model.CatAppCaches:
+		if hasLocalHistory(item.Path) {
+			return cfg.Tr("contém o Histórico Local da IDE", "it contains the IDE's Local History")
+		}
+	case model.CatDocker:
+		if item.ID == MakeItemID(model.CatDocker, "docker:containers") {
+			return cfg.Tr("containers parados podem guardar dados", "stopped containers may hold data")
+		}
+	}
+	return ""
 }

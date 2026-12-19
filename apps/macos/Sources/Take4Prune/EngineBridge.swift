@@ -179,10 +179,11 @@ final class PruneStore: ObservableObject {
             await refreshAfterClean()
             if res.cleanedCount > 0 {
                 lastBannerMessage = l10n.reclaimedBanner(Formatters.bytes(res.reclaimedBytes), count: res.cleanedCount)
-            } else if res.failedCount > 0 {
-                lastError = "Failed to clean \(res.failedCount) item(s)"
-            } else {
+            } else if res.failedCount == 0 {
                 lastBannerMessage = l10n.allClean
+            }
+            if let failed = res.outcomes.first(where: { !$0.success }) {
+                lastError = failed.error ?? "Failed to clean \(res.failedCount) item(s)"
             }
         } catch {
             self.lastError = error.localizedDescription
@@ -401,11 +402,16 @@ final class PruneStore: ObservableObject {
             )
         }
 
+        // The engine explains reviews and refusals in the app's language.
+        let environment = ProcessInfo.processInfo.environment
+            .merging(["TAKE4PRUNE_LANG": l10n.isPT ? "pt-BR" : "en"]) { $1 }
+
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: binary)
                 process.arguments = arguments
+                process.environment = environment
 
                 let outPipe = Pipe()
                 let errPipe = Pipe()

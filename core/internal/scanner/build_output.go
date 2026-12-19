@@ -99,6 +99,16 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 				}
 				daysIdle := int(time.Since(lastMod).Hours() / 24)
 				t := lastMod
+				safety, action := model.SafetySafe, model.ActionDeletePath
+				reason := fmt.Sprintf("%s in a project untouched for %d days.", rule.label, daysIdle)
+				recreation := "The next build recreates it automatically."
+				if mayHoldUserFiles(p) {
+					safety, action = model.SafetyReview, model.ActionTrashPath
+					reason = cfg.Tr("O git não ignora tudo nesta pasta.", "Git does not ignore everything in this folder.")
+					recreation = cfg.Tr(
+						"Pode ter arquivos seus, pois o git não confirma que tudo aqui é gerado. Vai para a Lixeira.",
+						"It may hold your own files, since git does not confirm that everything here is generated. It goes to the Trash.")
+				}
 				cat.Items = append(cat.Items, model.CleanupItem{
 					ID:           MakeItemID(model.CatBuildOutput, p),
 					CategoryID:   model.CatBuildOutput,
@@ -106,10 +116,10 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 					Subtitle:     fmt.Sprintf("%s · idle %d days", rule.label, daysIdle),
 					Path:         p,
 					SizeBytes:    size,
-					Safety:       model.SafetySafe,
-					Action:       model.ActionDeletePath,
-					Reason:       fmt.Sprintf("%s in a project untouched for %d days.", rule.label, daysIdle),
-					Recreation:   "The next build recreates it automatically.",
+					Safety:       safety,
+					Action:       action,
+					Reason:       reason,
+					Recreation:   recreation,
 					LastModified: &t,
 				})
 				return filepath.SkipDir
@@ -124,4 +134,15 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 	}
 
 	return cat
+}
+
+// mayHoldUserFiles reports whether dist/ or build/, names people also use for sources and assets,
+// has anything git does not ignore. The other build folders are named by the tool that creates them.
+func mayHoldUserFiles(dir string) bool {
+	name := filepath.Base(dir)
+	if name != "dist" && name != "build" {
+		return false
+	}
+	out, err := RunCommand(5*time.Second, filepath.Dir(dir), "git", "ls-files", "--cached", "--others", "--exclude-standard", "--", name)
+	return err != nil || out != ""
 }

@@ -68,6 +68,15 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 				modTime = &t
 			}
 
+			safety, action := model.SafetySafe, model.ActionDeletePath
+			recreation := "The app recreates this cache automatically when needed."
+			if hasLocalHistory(fullPath) {
+				safety, action = model.SafetyReview, model.ActionTrashPath
+				recreation = cfg.Tr(
+					"Contém o Histórico Local da IDE, que pode ter a única cópia de código não salvo em commit. Vai para a Lixeira.",
+					"Contains the IDE's Local History, maybe the only copy of uncommitted code. It goes to the Trash.")
+			}
+
 			cat.Items = append(cat.Items, model.CleanupItem{
 				ID:           MakeItemID(model.CatAppCaches, fullPath),
 				CategoryID:   model.CatAppCaches,
@@ -75,10 +84,10 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 				Subtitle:     FriendlyPath(fullPath),
 				Path:         fullPath,
 				SizeBytes:    size,
-				Safety:       model.SafetySafe,
-				Action:       model.ActionDeletePath,
+				Safety:       safety,
+				Action:       action,
 				Reason:       "Application cache directory.",
-				Recreation:   "The app recreates this cache automatically when needed.",
+				Recreation:   recreation,
 				LastModified: modTime,
 			})
 		}
@@ -111,4 +120,10 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 	}
 
 	return cat
+}
+
+// hasLocalHistory detects JetBrains and Android Studio caches, which also store Local History.
+func hasLocalHistory(dir string) bool {
+	found, _ := filepath.Glob(filepath.Join(dir, "*", "LocalHistory"))
+	return len(found) > 0
 }

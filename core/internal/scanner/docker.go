@@ -94,11 +94,13 @@ func ScanDocker(cfg model.Settings) model.CategoryReport {
 				Name:       "Stopped Docker containers",
 				Subtitle:   fmt.Sprintf("%s total · %s running", entry.TotalCount, entry.Active),
 				SizeBytes:  reclaimable,
-				Safety:     model.SafetySafe,
+				Safety:     model.SafetyReview,
 				Action:     model.ActionCommand,
 				Command:    []string{"docker", "container", "prune", "-f"},
 				Reason:     "Stopped container writable layers.",
-				Recreation: "New containers start fresh from their images.",
+				Recreation: cfg.Tr(
+					"Arquivos criados dentro de um container parado são apagados de vez; confira antes.",
+					"Files created inside a stopped container are deleted for good; check them first."),
 			})
 		case "local volumes":
 			cat.Items = append(cat.Items, model.CleanupItem{
