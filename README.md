@@ -1,0 +1,72 @@
+# Take4Prune
+
+**Take4Prune** is an ultra-lightweight, open & free developer disk cleaner for **macOS (v1 native Menu Bar app + CLI)**, **Linux**, and **Windows** — engineered for developers running tight on disk space.
+
+## Architecture
+
+- **`core/` (Go, zero external dependencies):** Fast concurrent disk scanning & safety-hardened cleaning engine compiling natively for macOS (`arm64`/`amd64`), Linux (`arm64`/`amd64`), and Windows (`amd64`), with OS-specific adapters (`platform_darwin.go`, `platform_linux.go`, `platform_windows.go`).
+- **`apps/macos/` (SwiftUI + AppKit, macOS 14+):** Native menu bar popover app (`LSUIElement = true`, dark glass UI, ~6 MB total bundle — no 300 MB Electron bloat!).
+
+## 16 Disk Cleanup Categories
+
+| # | Category | Default Safety | Details |
+|---|----------|---------------|---------|
+| 1 | **Agent worktrees** | Safe (clean & idle) / Review (dirty, unpushed or recent) | Claude Code, Codex, Cursor, Conductor, T3, Orca, Antigravity (1- & 2-level layouts). Saves a `.patch` backup before removing dirty worktrees! |
+| 2 | **App caches** | Safe | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Claude VM bundles, Logs. |
+| 3 | **Electron & browser caches** | Safe | `Code Cache`, `GPUCache`, and Service Worker caches for Slack, Discord, Figma, Spotify, Notion, Linear, Teams, WhatsApp, Obsidian, Cursor, VS Code. |
+| 4 | **Large files** | Review | Files ≥ 250 MB in Downloads, Desktop, Documents, Movies. Moves to Trash. |
+| 5 | **Old installers** | Review | Forgotten `.dmg`, `.pkg`, `.iso`, `.msi`, `.AppImage`, `.deb`, `.rpm` in Downloads/Desktop older than 7 days. Moves to Trash. |
+| 6 | **Package caches** | Safe (Maven: Review) | Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Go modcache, CocoaPods, Gradle, Maven. |
+| 7 | **Dev runtimes & browsers** | Safe (caches & idle `.venv`) / Review (old NVM Node) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. |
+| 8 | **Docker** | Safe (build cache, stopped containers) / Review (images, volumes) | Respects configurable `buildxKeepGB`. |
+| 9 | **Idle `node_modules`** | Safe | Only inside projects untouched for ≥ 14 days (configurable). Active projects are never touched. |
+| 10 | **Build output** | Safe | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
+| 11 | **Xcode** *(macOS)* | Safe (DerivedData, Sim caches, DeviceSupport, unavailable sims) / Review (Archives) | Full macOS Xcode storage hygiene. |
+| 12 | **Time Machine snapshots** *(macOS)* | Review | Lists local APFS snapshots holding System Data space and thins safely via `tmutil thinlocalsnapshots`. |
+| 13 | **Git debris** | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc --prune=now`. |
+| 14 | **Old projects** | Review | Software repos untouched for ≥ 90 days. Always moves to Trash. |
+| 15 | **Local AI models** | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
+| 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. |
+
+## v0.2.0 Highlights
+- **Launch at Login** (`SMAppService.mainApp`) + **Daily Safe Auto-Clean** (`LaunchAgent` + background timer)
+- **Native Low-Disk Alerts** (`UNUserNotificationCenter` + menu bar warning indicator when free space drops below threshold)
+- **Growth Radar ("What grew?")** comparing scans against baseline
+- **History & Total Reclaimed** dashboard reading `~/.take4prune/history.jsonl`
+- **1-Click Ignore (`exclude_paths`)** on any item + management in Settings
+- **Bilingual UI (PT-BR / EN)** + configurable Menu Bar counter (`Safe` / `Total` / `Free`)
+
+## Safety Guarantees
+
+1. **Strict Safe vs Review separation:** `Clean what's safe` only touches regeneratable caches and idle dependencies — never user files, never dirty worktrees, never AI models, never Trash.
+2. **Automatic `.patch` backup:** Removing a worktree with uncommitted changes saves a `.patch` file to `~/.take4prune/patches/` first; if the backup fails, removal is aborted.
+3. **Trash-first for review items:** User-owned files go to OS Trash / Recycle Bin rather than permanent deletion.
+4. **Hardcoded path guardrails:** Refuses to operate on `/`, `$HOME`, `/System`, `/Applications`, `/Library`, `~/Desktop`, `~/Documents`, `~/Downloads`, etc.
+5. **Audit log:** Every clean operation is recorded in `~/.take4prune/history.jsonl`.
+
+## Build & Run
+
+### macOS App (v1)
+```bash
+make macos
+open dist/Take4Prune.app
+```
+
+### Cross-platform CLI binaries (macOS, Linux, Windows)
+```bash
+make cli-all
+```
+
+### CLI Usage
+```bash
+./build/take4prune scan
+./build/take4prune scan --json
+./build/take4prune clean --safe --dry-run
+./build/take4prune clean --safe
+./build/take4prune status
+```
+
+### Tests
+```bash
+make test
+```

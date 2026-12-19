@@ -1,0 +1,114 @@
+package scanner
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/take4/take4prune/internal/model"
+	"github.com/take4/take4prune/internal/platform"
+)
+
+// ScanAppCaches discovers safe application caches across macOS, Linux, and Windows.
+func ScanAppCaches(cfg model.Settings) model.CategoryReport {
+	cat := model.CategoryReport{
+		ID:          model.CatAppCaches,
+		Title:       "App caches",
+		Description: "Temporary files and caches apps automatically rebuild.",
+		Icon:        "app.badge.checkmark",
+		Order:       2,
+		Available:   true,
+	}
+
+	// Build set of package & dev runtime cache paths so we never double-count them in App Caches
+	pkgPaths := map[string]bool{}
+	for _, t := range platform.PackageCacheTargets() {
+		pkgPaths[filepath.Clean(t.Path)] = true
+	}
+	skipByName := map[string]bool{
+		"ms-playwright":    true,
+		"Cypress":          true,
+		"electron":         true,
+		"electron-builder": true,
+		"puppeteer":        true,
+	}
+
+	protected := platform.ProtectedCachePrefixes()
+	cacheDir := platform.AppCacheDir()
+	if entries, err := os.ReadDir(cacheDir); err == nil {
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasPrefix(name, ".") || skipByName[name] {
+				continue
+			}
+			fullPath := filepath.Join(cacheDir, name)
+			if pkgPaths[filepath.Clean(fullPath)] || IsExcluded(fullPath, cfg.ExcludePaths) {
+				continue
+			}
+			skip := false
+			for _, prefix := range protected {
+				if strings.HasPrefix(name, prefix) {
+					skip = true
+					break
+				}
+			}
+			if skip {
+				continue
+			}
+
+			size := DirSizeBounded(fullPath, 2*time.Second)
+			if size < 5*1024*1024 { // Only surface app caches >= 5 MB
+				continue
+			}
+			info, _ := e.Info()
+			var modTime *time.Time
+			if info != nil {
+				t := info.ModTime()
+				modTime = &t
+			}
+
+			cat.Items = append(cat.Items, model.CleanupItem{
+				ID:           MakeItemID(model.CatAppCaches, fullPath),
+				CategoryID:   model.CatAppCaches,
+				Name:         name,
+				Subtitle:     FriendlyPath(fullPath),
+				Path:         fullPath,
+				SizeBytes:    size,
+				Safety:       model.SafetySafe,
+				Action:       model.ActionDeletePath,
+				Reason:       "Application cache directory.",
+				Recreation:   "The app recreates this cache automatically when needed.",
+				LastModified: modTime,
+			})
+		}
+	}
+
+	// Scan high-impact OS-specific developer app caches (VS Code, Cursor, Claude VM bundles, Logs)
+	for _, target := range platform.ExtraAppCacheTargets() {
+		if IsExcluded(target.Path, cfg.ExcludePaths) {
+			continue
+		}
+		if _, err := os.Stat(target.Path); err != nil {
+			continue
+		}
+		size := DirSizeBounded(target.Path, 2*time.Second)
+		if size < 5*1024*1024 {
+			continue
+		}
+		cat.Items = append(cat.Items, model.CleanupItem{
+			ID:         MakeItemID(model.CatAppCaches, target.Path),
+			CategoryID: model.CatAppCaches,
+			Name:       target.Name,
+			Subtitle:   target.Subtitle,
+			Path:       target.Path,
+			SizeBytes:  size,
+			Safety:     target.Safety,
+			Action:     model.ActionDeletePath,
+			Reason:     target.Reason,
+			Recreation: target.Recreation,
+		})
+	}
+
+	return cat
+}

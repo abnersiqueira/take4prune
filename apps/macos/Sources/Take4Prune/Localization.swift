@@ -1,0 +1,169 @@
+import Foundation
+
+enum AppLang {
+    case ptBR
+    case en
+
+    static func resolve(_ setting: String?) -> AppLang {
+        switch setting {
+        case "pt-BR", "pt":
+            return .ptBR
+        case "en":
+            return .en
+        default:
+            let preferred = Locale.preferredLanguages.first ?? "en"
+            return preferred.lowercased().hasPrefix("pt") ? .ptBR : .en
+        }
+    }
+}
+
+struct L10n {
+    let lang: AppLang
+    var isPT: Bool { lang == .ptBR }
+
+    // Header & status
+    var scanning: String { isPT ? "Escaneando…" : "Scanning…" }
+    var scanningCategories: String { isPT ? "Analisando categorias do disco…" : "Scanning disk categories…" }
+    var notScanned: String { isPT ? "Não escaneado" : "Not scanned" }
+    var scannedNow: String { isPT ? "Escaneado agora" : "Scanned now" }
+    func scannedAgo(_ unit: String) -> String { isPT ? "Há \(unit)" : "Scanned \(unit) ago" }
+
+    // Full Disk Access
+    var fdaMessage: String {
+        isPT
+            ? "Conceda Acesso Total ao Disco para ver todos os caches e a Lixeira. Tudo roda 100% local."
+            : "Grant Full Disk Access to inspect all app caches and Trash. Everything stays 100% local."
+    }
+    var openSystemSettings: String { isPT ? "Abrir Ajustes do Sistema" : "Open System Settings" }
+    var checkAgain: String { isPT ? "Verificar de novo" : "Check again" }
+
+    // Hero card
+    func freeOf(_ total: String) -> String { isPT ? "livres de \(total)" : "free of \(total)" }
+    var safeToReclaim: String { isPT ? "Seguro para liberar" : "Safe to reclaim" }
+    var allClean: String { isPT ? "Tudo limpo" : "All clean" }
+    var cleanWhatsSafe: String { isPT ? "Limpar o seguro" : "Clean what's safe" }
+    var cleaning: String { isPT ? "Limpando…" : "Cleaning…" }
+    var lowDiskBadge: String { isPT ? "Disco baixo" : "Low disk" }
+
+    // Growth radar
+    var growthRadarTitle: String { isPT ? "Radar de crescimento" : "Growth radar" }
+    func sinceTime(_ time: String) -> String { isPT ? "Desde \(time)" : "Since \(time)" }
+
+    // Categories
+    func categoryTitle(_ id: String, fallback: String) -> String {
+        guard isPT else { return fallback }
+        switch id {
+        case "worktrees": return "Worktrees de agentes"
+        case "app_caches": return "Caches de apps"
+        case "electron_caches": return "Caches Electron e browsers"
+        case "large_files": return "Arquivos grandes"
+        case "installers": return "Instaladores antigos"
+        case "package_caches": return "Caches de pacotes"
+        case "dev_runtimes": return "Runtimes e browsers dev"
+        case "docker": return "Docker"
+        case "node_modules": return "node_modules ociosos"
+        case "build_output": return "Saídas de build"
+        case "xcode": return "Xcode"
+        case "tm_snapshots": return "Snapshots Time Machine"
+        case "git_debris": return "Resíduos do Git"
+        case "old_projects": return "Projetos antigos"
+        case "ai_models": return "Modelos de IA locais"
+        case "trash": return "Lixeira"
+        default: return fallback
+        }
+    }
+
+    var nothingToClean: String { isPT ? "Nada para limpar" : "Nothing to clean" }
+    var safeWord: String { isPT ? "seguro" : "safe" }
+    var toReviewWord: String { isPT ? "revisar" : "to review" }
+    var safeBadge: String { isPT ? "Seguro" : "Safe" }
+    var reviewBadge: String { isPT ? "Revisar" : "Review" }
+
+    // Detail view
+    var back: String { isPT ? "Voltar" : "Back" }
+    var save: String { isPT ? "Salvar" : "Save" }
+    func selectSafe(_ count: Int) -> String { isPT ? "Selecionar seguros (\(count))" : "Select safe (\(count))" }
+    var selectAll: String { isPT ? "Selecionar tudo" : "Select all" }
+    var clearSelection: String { isPT ? "Limpar" : "Clear" }
+    var safeSection: String { isPT ? "Seguro para limpar" : "Safe to clean" }
+    var reviewSection: String { isPT ? "Revisar antes de limpar" : "Review before cleaning" }
+    func selectedCount(_ n: Int) -> String { isPT ? "\(n) selecionado(s)" : "\(n) selected" }
+    var chooseItemsAbove: String { isPT ? "Escolha itens acima" : "Choose items above" }
+    var cleanSelected: String { isPT ? "Limpar selecionados" : "Clean selected" }
+    var moveToTrashClean: String { isPT ? "Mover p/ Lixeira / Limpar" : "Move to Trash / Clean" }
+    var revealInFinder: String { isPT ? "Mostrar no Finder" : "Reveal in Finder" }
+    var ignoreItem: String { isPT ? "Ignorar este item (nunca sugerir)" : "Ignore this item (never suggest)" }
+    var cancel: String { isPT ? "Cancelar" : "Cancel" }
+
+    // Confirmations
+    var confirmSafeTitle: String { isPT ? "Limpar itens seguros?" : "Clean safe items?" }
+    var confirmSafeMsg: String {
+        isPT
+            ? "Apenas itens regeneráveis serão removidos: caches, worktrees limpos e node_modules/builds de projetos parados. Nenhum arquivo seu será tocado."
+            : "Only regeneratable items will be removed: caches, idle clean worktrees, and node_modules/builds of idle projects. Nothing uniquely yours is touched."
+    }
+    func confirmCleanAmount(_ bytes: String) -> String { isPT ? "Limpar \(bytes)" : "Clean \(bytes)" }
+    func confirmSelectedTitle(_ n: Int) -> String { isPT ? "Limpar \(n) item(ns) selecionado(s)?" : "Clean \(n) selected item(s)?" }
+
+    // Footer & History
+    var openAndFree: String { isPT ? "Take4Prune · Livre e Local" : "Take4Prune · Open & Free" }
+    func savedTotal(_ bytes: String) -> String { isPT ? "Liberou \(bytes) no total" : "Saved \(bytes) total" }
+    var historyTitle: String { isPT ? "Histórico" : "History" }
+    var totalReclaimed: String { isPT ? "Total recuperado" : "Total reclaimed" }
+    var cleanRuns: String { isPT ? "Limpezas" : "Clean runs" }
+    var patchesSaved: String { isPT ? "Patches salvos" : "Patches saved" }
+    var recentCleans: String { isPT ? "Limpezas recentes" : "Recent cleans" }
+    var noHistoryYet: String {
+        isPT
+            ? "Nenhuma limpeza registrada ainda. Quando você limpar espaço, o histórico aparecerá aqui."
+            : "No clean runs recorded yet. Once you reclaim disk space, your history will appear here."
+    }
+    var openPatchesFolder: String { isPT ? "Abrir pasta de patches" : "Open patches folder" }
+
+    // Settings
+    var settingsTitle: String { isPT ? "Configurações" : "Settings" }
+    var generalAutomation: String { isPT ? "Geral e automação" : "General & automation" }
+    var generalSubtitle: String { isPT ? "Idioma, barra de menu, inicialização e alertas automáticos." : "Language, menu bar, startup, and automatic alerts." }
+    var languageLabel: String { isPT ? "Idioma" : "Language" }
+    var menuBarLabelTitle: String { isPT ? "Contador na barra" : "Menu bar counter" }
+    var menuBarSafe: String { isPT ? "Seguro" : "Safe" }
+    var menuBarTotal: String { isPT ? "Total" : "Total" }
+    var menuBarFree: String { isPT ? "Livre" : "Free" }
+    var launchAtLogin: String { isPT ? "Iniciar com o Mac" : "Launch at login" }
+    var autoCleanDaily: String { isPT ? "Auto-limpeza diária segura" : "Daily safe auto-clean" }
+    var lowDiskAlerts: String { isPT ? "Alertas de disco baixo" : "Low disk alerts" }
+    var lowDiskThreshold: String { isPT ? "Avisar abaixo de" : "Alert below" }
+
+    var projectFoldersTitle: String { isPT ? "Pastas de projetos" : "Project scan folders" }
+    var projectFoldersSub: String { isPT ? "Onde o Take4Prune procura repositórios, node_modules, .venv e builds." : "Where Take4Prune looks for repos, node_modules, .venv, and builds." }
+    var addFolder: String { isPT ? "Adicionar pasta…" : "Add folder…" }
+
+    var thresholdsTitle: String { isPT ? "Limites de segurança" : "Safety thresholds" }
+    var thresholdsSub: String { isPT ? "Define quando itens viram candidatos a limpeza." : "Controls when items transition from active to cleanable." }
+    var idleProjectLabel: String { isPT ? "Projeto ocioso (node_modules/builds)" : "Idle project (node_modules/builds)" }
+    var oldProjectsLabel: String { isPT ? "Projetos antigos" : "Old projects threshold" }
+    var worktreeGuardLabel: String { isPT ? "Proteção de worktree ativo" : "Active worktree guard" }
+    var largeFilesMinLabel: String { isPT ? "Tamanho mín. arquivos grandes" : "Large files minimum" }
+    var oldInstallersLabel: String { isPT ? "Instaladores antigos (.dmg/.pkg)" : "Old installers (.dmg/.pkg)" }
+    var buildxKeepLabel: String { isPT ? "Manter cache Docker buildx" : "Keep Docker buildx cache" }
+    var daysUnit: String { isPT ? "dias" : "days" }
+    var hoursUnit: String { isPT ? "horas" : "hours" }
+
+    var ignoredItemsTitle: String { isPT ? "Itens ignorados" : "Ignored items" }
+    var ignoredItemsSub: String { isPT ? "Caminhos protegidos que nunca serão sugeridos para limpeza." : "Protected paths that will never be suggested for cleanup." }
+    var noIgnoredItems: String { isPT ? "Nenhum item ignorado." : "No ignored items." }
+
+    var safetyBackupsTitle: String { isPT ? "Segurança e permissões" : "Safety & permissions" }
+    var safetyBackupsSub: String { isPT ? "Backups .patch de worktrees e acesso ao disco do macOS." : "Dirty worktree .patch backups and macOS disk permissions." }
+    var worktreePatches: String { isPT ? "Backups de worktrees" : "Worktree patch backups" }
+    var openFolder: String { isPT ? "Abrir pasta" : "Open Folder" }
+    var fullDiskAccess: String { isPT ? "Acesso Total ao Disco" : "Full Disk Access" }
+    var systemSettings: String { isPT ? "Ajustes do Sistema" : "System Settings" }
+
+    // Banners & notifications
+    func reclaimedBanner(_ bytes: String, count: Int) -> String {
+        isPT ? "Liberados \(bytes) em \(count) item(ns)" : "Reclaimed \(bytes) across \(count) item(s)"
+    }
+    var itemIgnoredBanner: String { isPT ? "Item adicionado à lista de ignorados" : "Item added to ignored list" }
+    var settingsSavedBanner: String { isPT ? "Configurações salvas" : "Settings saved" }
+}
