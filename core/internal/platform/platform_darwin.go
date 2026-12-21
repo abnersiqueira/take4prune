@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/take4/take4prune/internal/model"
 )
@@ -81,14 +80,7 @@ func MoveToTrash(targetPath string) (string, error) {
 	if err := os.MkdirAll(trash, 0o700); err != nil {
 		return "", fmt.Errorf("failed to access Trash: %w", err)
 	}
-	base := filepath.Base(targetPath)
-	dest := filepath.Join(trash, base)
-	if _, err := os.Lstat(dest); err == nil {
-		ext := filepath.Ext(base)
-		stem := strings.TrimSuffix(base, ext)
-		stamp := time.Now().Format("20060102-150405")
-		dest = filepath.Join(trash, fmt.Sprintf("%s-%s%s", stem, stamp, ext))
-	}
+	dest := filepath.Join(trash, freeTrashName(trash, filepath.Base(targetPath)))
 	if err := os.Rename(targetPath, dest); err != nil {
 		// Cross-volume fallback via mv
 		cmd := exec.Command("/bin/mv", "-n", targetPath, dest)

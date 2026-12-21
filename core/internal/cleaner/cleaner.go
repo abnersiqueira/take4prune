@@ -1,10 +1,13 @@
 package cleaner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -140,10 +143,22 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 		DryRun: dryRun,
 	}
 
+	if item.Safety == model.SafetySafe {
+		if why := scanner.NotSafeNow(cfg, item); why != "" {
+			out.Error = fmt.Sprintf(cfg.Tr("%s: deixou de ser seguro e nada foi removido (%s)", "%s: no longer safe, nothing was removed (%s)"), item.Name, why)
+			return out
+		}
+	}
+
 	if dryRun {
 		out.Success = true
 		out.ReclaimedBytes = item.SizeBytes
 		return out
+	}
+
+	// Git may have failed only during the scan. If it answers now, back up like any other worktree.
+	if item.CategoryID == model.CatWorktrees && item.Action == model.ActionTrashPath && !scanner.InspectWorktree(cfg, item.Path).Unverified {
+		item.Action = model.ActionGitWorktree
 	}
 
 	switch item.Action {
@@ -178,48 +193,41 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 			out.Error = err.Error()
 			return out
 		}
-		// Always re-verify git status right before deleting!
-		dirty := item.HasChanges
-		if statusOut, err := scanner.RunCommand(3*time.Second, item.Path, "git", "status", "--porcelain"); err == nil {
-			if strings.TrimSpace(statusOut) != "" {
-				dirty = true
-			}
-		}
-		if dirty {
-			patchPath, err := saveWorktreePatch(cfg, item)
-			if err != nil {
-				out.Error = fmt.Sprintf("could not save backup patch, so nothing was removed: %v", err)
+		if item.Safety == model.SafetySafe {
+			// Without --force git also refuses if something changed since the check above.
+			if _, err := scanner.RunCommand(5*time.Minute, item.RepoRoot, "git", "worktree", "remove", item.Path); err != nil {
+				out.Error = err.Error()
 				return out
 			}
-			out.PatchPath = patchPath
-		}
-
-		// Try native git worktree remove first if repoRoot is known
-		removed := false
-		if item.RepoRoot != "" && scanner.CommandExists("git") {
-			if _, err := scanner.RunCommand(15*time.Second, item.RepoRoot, "git", "worktree", "remove", "--force", item.Path); err == nil {
-				removed = true
+		} else {
+			st := scanner.InspectWorktree(cfg, item.Path)
+			if st.Unverified {
+				out.Error = fmt.Sprintf(cfg.Tr("%s: nada foi removido (%s)", "%s: nothing was removed (%s)"), item.Name, st.Review)
+				return out
 			}
-		}
-		if !removed {
-			if dirty {
-				dest, err := platform.MoveToTrash(item.Path)
+			if st.Dirty {
+				patchPath, err := saveWorktreePatch(cfg, item)
 				if err != nil {
-					out.Error = err.Error()
+					out.Error = fmt.Sprintf(cfg.Tr("%s: nada foi removido, porque o backup falhou: %v", "%s: nothing was removed, because the backup failed: %v"), item.Name, err)
 					return out
 				}
-				out.TrashedTo = dest
-			} else {
-				if err := os.RemoveAll(item.Path); err != nil {
-					out.Error = err.Error()
-					return out
-				}
+				out.PatchPath = patchPath
 			}
+			// The repository keeps the worktree's metadata, so putting the folder back restores it.
+			dest, err := platform.MoveToTrash(item.Path)
+			if err != nil {
+				out.Error = err.Error()
+				return out
+			}
+			out.TrashedTo = dest
 		}
 		out.Success = true
 		out.ReclaimedBytes = item.SizeBytes
 
 	case model.ActionCommand, model.ActionGitGC:
+		if item.Action == model.ActionGitGC {
+			item.Command = []string{"git", "gc"} // a scan saved by an older version says --prune=now
+		}
 		if len(item.Command) == 0 {
 			out.Error = "missing command specification"
 			return out
@@ -297,7 +305,9 @@ func safeDelete(target string) error {
 	return os.RemoveAll(target)
 }
 
-func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (string, error) {
+// saveWorktreePatch writes every change and untracked file to a patch that `git apply` restores.
+// On any error it leaves no patch behind.
+func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (patchPath string, err error) {
 	patchDir := platform.ExpandPath(cfg.PatchBackupDir)
 	if patchDir == "" {
 		patchDir = filepath.Join(config.ConfigDir(), "patches")
@@ -305,36 +315,57 @@ func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (string, erro
 	if err := os.MkdirAll(patchDir, 0o755); err != nil {
 		return "", err
 	}
-
-	var b strings.Builder
-	b.WriteString(fmt.Sprintf("# Take4Prune Worktree Backup Patch\n"))
-	b.WriteString(fmt.Sprintf("# Worktree: %s\n", item.Path))
-	b.WriteString(fmt.Sprintf("# SavedAt:  %s\n\n", time.Now().Format(time.RFC3339)))
-
-	statusOut, err := scanner.RunCommand(5*time.Second, item.Path, "git", "status", "--porcelain")
-	if err != nil {
-		return "", err
-	}
-	b.WriteString("# git status --porcelain:\n")
-	for _, line := range strings.Split(strings.TrimSpace(statusOut), "\n") {
-		b.WriteString("#   " + line + "\n")
-	}
-	b.WriteString("\n")
-
-	diffOut, err := scanner.RunCommand(10*time.Second, item.Path, "git", "diff", "HEAD")
-	if err != nil {
-		// Fallback to unstaged diff if HEAD doesn't exist yet
-		diffOut, _ = scanner.RunCommand(10*time.Second, item.Path, "git", "diff")
-	}
-	b.WriteString(diffOut)
-
 	safeName := strings.NewReplacer("/", "_", "\\", "_", " ", "_").Replace(item.Name)
-	fileName := fmt.Sprintf("%s-%s.patch", safeName, time.Now().Format("20060102-150405"))
-	patchPath := filepath.Join(patchDir, fileName)
-	if err := os.WriteFile(patchPath, []byte(b.String()), 0o600); err != nil {
+	patchPath = filepath.Join(patchDir, fmt.Sprintf("%s-%s.patch", safeName, time.Now().Format("20060102-150405")))
+	// O_EXCL: never overwrite an earlier backup.
+	f, err := os.OpenFile(patchPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
 		return "", err
 	}
-	return patchPath, nil
+	defer func() {
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			_ = os.Remove(f.Name())
+			patchPath = ""
+		}
+	}()
+	fmt.Fprintf(f, "# Take4Prune Worktree Backup Patch\n# Worktree: %s\n# SavedAt:  %s\n", item.Path, time.Now().Format(time.RFC3339))
+	fmt.Fprintf(f, "# Only in the Trash, with the folder: files ignored by git and the full content behind filters such as Git LFS.\n\n")
+
+	// A temporary index lets `git add` include untracked files without touching the worktree's own.
+	index := patchPath + ".index"
+	defer os.Remove(index)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	git := func(stdout io.Writer, args ...string) error {
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = item.Path
+		cmd.Env = append(os.Environ(), "PATH="+platform.CommonEnvPATH(), "GIT_INDEX_FILE="+index)
+		var stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+		}
+		return nil
+	}
+	if git(nil, "rev-parse", "--verify", "HEAD") == nil { // a repository without commits has no HEAD
+		if err := git(nil, "read-tree", "HEAD"); err != nil {
+			return "", err
+		}
+	}
+	if err := git(nil, "add", "-A"); err != nil {
+		return "", err
+	}
+	var files strings.Builder
+	if err := git(&files, "ls-files", "-s", "-z"); err != nil {
+		return "", err
+	}
+	if scanner.HasNestedRepo(item.Path, files.String()) {
+		return "", errors.New(cfg.Tr("há outro repositório git dentro dele, que o .patch não inclui", "it contains another git repository, which the .patch cannot include"))
+	}
+	return patchPath, git(f, "diff", "--cached", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "-U3", "--src-prefix=a/", "--dst-prefix=b/")
 }
 
 func appendAuditLog(res model.CleanResult) {

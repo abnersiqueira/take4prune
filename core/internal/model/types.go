@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"os"
+	"strings"
+	"time"
+)
 
 // SafetyLevel distinguishes automatically regeneratable items from user-owned items.
 type SafetyLevel string
@@ -16,10 +20,10 @@ type CleanActionType string
 const (
 	ActionDeletePath  CleanActionType = "delete_path"  // Safe cache deletion
 	ActionTrashPath   CleanActionType = "trash_path"   // Move to OS Trash / Recycle Bin
-	ActionGitWorktree CleanActionType = "git_worktree" // Save patch if dirty, then remove worktree
+	ActionGitWorktree CleanActionType = "git_worktree" // Remove if still safe; otherwise save patch if dirty, then move to Trash
 	ActionCommand     CleanActionType = "command"      // Run safe CLI prune command (e.g. docker, pnpm, xcrun, tmutil)
 	ActionEmptyTrash  CleanActionType = "empty_trash"  // Permanently empty OS Trash
-	ActionGitGC       CleanActionType = "git_gc"       // Run git gc --prune=now in repo
+	ActionGitGC       CleanActionType = "git_gc"       // Run git gc in repo
 )
 
 // CategoryID uniquely identifies each of the 16 Take4Prune cleanup categories.
@@ -190,4 +194,16 @@ type Settings struct {
 	MenuBarDisplay      string   `json:"menu_bar_display"` // "safe", "total", "free"
 	PatchBackupDir      string   `json:"patch_backup_dir"`
 	ExcludePaths        []string `json:"exclude_paths"`
+}
+
+// Tr picks the text in the user's language. The macOS app resolves "auto" and passes it in TAKE4PRUNE_LANG.
+func (s Settings) Tr(pt, en string) string {
+	lang := os.Getenv("TAKE4PRUNE_LANG")
+	if lang == "" {
+		lang = s.Language
+	}
+	if strings.HasPrefix(lang, "pt") {
+		return pt
+	}
+	return en
 }

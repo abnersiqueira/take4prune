@@ -11,19 +11,19 @@
 
 | # | Category | Default Safety | Details |
 |---|----------|---------------|---------|
-| 1 | **Agent worktrees** | Safe (clean & idle) / Review (dirty, unpushed or recent) | Claude Code, Codex, Cursor, Conductor, T3, Orca, Antigravity (1- & 2-level layouts). Saves a `.patch` backup before removing dirty worktrees! |
-| 2 | **App caches** | Safe | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Claude VM bundles, Logs. |
+| 1 | **Agent worktrees** | Safe (clean, pushed and idle for 7 days) / Review (anything else, standalone repositories, or any doubt about the git state) | Claude Code, Codex, Cursor, Conductor, T3, Orca, Antigravity (1- & 2-level layouts). Review items go to the Trash, after a `.patch` backup of changes and untracked files. |
+| 2 | **App caches** | Safe / Review (JetBrains and Android Studio caches with Local History) | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Claude VM bundles, Logs. |
 | 3 | **Electron & browser caches** | Safe | `Code Cache`, `GPUCache`, and Service Worker caches for Slack, Discord, Figma, Spotify, Notion, Linear, Teams, WhatsApp, Obsidian, Cursor, VS Code. |
 | 4 | **Large files** | Review | Files ≥ 250 MB in Downloads, Desktop, Documents, Movies. Moves to Trash. |
 | 5 | **Old installers** | Review | Forgotten `.dmg`, `.pkg`, `.iso`, `.msi`, `.AppImage`, `.deb`, `.rpm` in Downloads/Desktop older than 7 days. Moves to Trash. |
 | 6 | **Package caches** | Safe (Maven: Review) | Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Go modcache, CocoaPods, Gradle, Maven. |
-| 7 | **Dev runtimes & browsers** | Safe (caches & idle `.venv`) / Review (old NVM Node) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. |
-| 8 | **Docker** | Safe (build cache, stopped containers) / Review (images, volumes) | Respects configurable `buildxKeepGB`. |
-| 9 | **Idle `node_modules`** | Safe | Only inside projects untouched for ≥ 14 days (configurable). Active projects are never touched. |
-| 10 | **Build output** | Safe | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
+| 7 | **Dev runtimes & browsers** | Safe (caches & idle `.venv`) / Review (old NVM Node, `.venv` with a git repository inside) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. |
+| 8 | **Docker** | Safe (build cache) / Review (stopped containers, images, volumes) | Respects configurable `buildxKeepGB`. |
+| 9 | **Idle `node_modules`** | Safe / Review (with a git repository inside) | Only inside projects untouched for ≥ 14 days (configurable). Active projects are never touched. |
+| 10 | **Build output** | Safe / Review (with a git repository inside; `dist` or `build` with files git does not ignore, or outside git) | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
 | 11 | **Xcode** *(macOS)* | Safe (DerivedData, Sim caches, DeviceSupport, unavailable sims) / Review (Archives) | Full macOS Xcode storage hygiene. |
 | 12 | **Time Machine snapshots** *(macOS)* | Review | Lists local APFS snapshots holding System Data space and thins safely via `tmutil thinlocalsnapshots`. |
-| 13 | **Git debris** | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc --prune=now`. |
+| 13 | **Git debris** | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc`, keeping git's default grace period for unreachable objects. |
 | 14 | **Old projects** | Review | Software repos untouched for ≥ 90 days. Always moves to Trash. |
 | 15 | **Local AI models** | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
 | 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. Emptied only on request (**Empty Trash** on the macOS main screen), permanently. |
@@ -39,10 +39,11 @@
 ## Safety Guarantees
 
 1. **Strict Safe vs Review separation:** `Clean what's safe` only touches regeneratable caches and idle dependencies — never user files, never dirty worktrees, never AI models, never Trash.
-2. **Automatic `.patch` backup:** Removing a worktree with uncommitted changes saves a `.patch` file to `~/.take4prune/patches/` first; if the backup fails, removal is aborted.
-3. **Trash-first for review items:** User-owned files go to OS Trash / Recycle Bin rather than permanent deletion.
-4. **Hardcoded path guardrails:** Refuses to operate on `/`, `$HOME`, `/System`, `/Applications`, `/Library`, `~/Desktop`, `~/Documents`, `~/Downloads`, etc.
-5. **Audit log:** Every clean operation is recorded in `~/.take4prune/history.jsonl`.
+2. **Checked again before removal:** Scans can be old, so right before deleting something marked safe, the engine checks again that it holds no work of yours. If in doubt, it stays and the reason is shown.
+3. **Automatic `.patch` backup:** Removing a worktree with changes or untracked files first saves them to a `.patch` file in `~/.take4prune/patches/`; if the backup fails or would be incomplete, nothing is removed. A folder git cannot read goes to the Trash without a patch. Git-ignored files are kept only in the Trash. The repository still lists a trashed worktree, so you can put it back; run `git worktree prune` to release its branch, but first create a branch for any commits made on a detached HEAD.
+4. **Trash-first for review items:** User-owned files go to OS Trash / Recycle Bin rather than permanent deletion.
+5. **Hardcoded path guardrails:** Refuses to operate on `/`, `$HOME`, `/System`, `/Applications`, `/Library`, `~/Desktop`, `~/Documents`, `~/Downloads`, etc.
+6. **Audit log:** Every clean operation is recorded in `~/.take4prune/history.jsonl`.
 
 ## Build & Run
 

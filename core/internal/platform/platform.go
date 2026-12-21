@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"time"
 
 	"github.com/take4/take4prune/internal/model"
 )
@@ -114,4 +116,22 @@ func CommonEnvPATH() string {
 		return extra
 	}
 	return extra + string(os.PathListSeparator) + current
+}
+
+// freeTrashName returns a name for base that is not taken in dir. Moving onto a taken one would
+// replace a file or end up inside a folder.
+func freeTrashName(dir, base string) string {
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	stamp := time.Now().Format("20060102-150405")
+	name := base
+	for i := 1; ; i++ {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+			return name
+		}
+		name = fmt.Sprintf("%s-%s%s", stem, stamp, ext)
+		if i > 1 {
+			name = fmt.Sprintf("%s-%s-%d%s", stem, stamp, i, ext)
+		}
+	}
 }

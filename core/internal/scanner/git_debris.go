@@ -13,7 +13,7 @@ import (
 )
 
 // ScanGitDebris finds repositories with large loose/unpacked .git/objects or stale tmp pack files
-// that can be safely compacted with `git gc --auto` / `git gc --prune=now`.
+// that can be safely compacted with `git gc`.
 func ScanGitDebris(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatGitDebris,
@@ -85,9 +85,9 @@ func ScanGitDebris(cfg model.Settings) model.CategoryReport {
 						SizeBytes:  looseBytes,
 						Safety:     model.SafetySafe,
 						Action:     model.ActionGitGC,
-						Command:    []string{"git", "gc", "--prune=now"},
+						Command:    []string{"git", "gc"},
 						Reason:     "Loose git objects can be safely compressed into packfiles without losing history.",
-						Recreation: "All commits, branches, and tags stay intact; only unreachable garbage is pruned.",
+						Recreation: "All commits, branches, and tags stay intact; only unreachable objects older than git's own grace period are pruned.",
 					})
 				}
 				return filepath.SkipDir
