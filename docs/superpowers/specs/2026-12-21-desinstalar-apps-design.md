@@ -14,13 +14,13 @@ Pearcleaner, que já tem instalado.
 
 - Listar os apps instalados com o tamanho real (app + dados) e desinstalar um por vez.
 - Mostrar cada caminho e tamanho antes de remover, com seleção por item.
-- Listar sobras de apps que já foram removidos.
 - Funcionar no app e na CLI, com o mesmo motor, travas, Lixeira e histórico.
 
 ## Fora do escopo
 
 - Remover arquivos de `/Library` (LaunchDaemons, LaunchAgents, PrivilegedHelperTools) ou
   extensões de sistema: só avisar e mostrar no Finder.
+- Sobras de apps que já foram removidos (ver "Por que as sobras ficaram de fora").
 - Linux e Windows: os comandos respondem que a função só existe no macOS.
 - Senhas das Chaves (Keychain), desinstalação em lote e atualização do registro do Homebrew.
 
@@ -28,7 +28,6 @@ Pearcleaner, que já tem instalado.
 
 - Apagar trabalho do usuário ou dados de um app que continua instalado.
 - Qualquer item desta função entrar no "Limpar o seguro", na limpeza diária ou nos totais.
-- Tratar como sobra algo de uma ferramenta em uso.
 
 ## Abordagens
 
@@ -58,11 +57,13 @@ Saved Application State, Logs e LaunchAgents.
 | Exata | O nome é o identificador do app ou de uma extensão embutida, descontados sufixos como `.plist`, `.binarycookies` e `.savedState` | Marcada |
 | Exata | Grupo declarado nos entitlements do app | Marcada |
 | Exata | LaunchAgent do usuário cujo programa está dentro do `.app` | Marcada |
-| Por nome | O nome é igual ao do app (ex.: `Application Support/orca`) | Desmarcada, com aviso |
+| Por nome | O nome, ou a última parte de um identificador, é igual ao nome do app (ex.: `orca`, `me.paolino.zapfast`) | Desmarcada, com aviso |
 | Informativa | `~/<nome>` e `~/.<nome>` | Nunca oferecida para remoção |
 
 - Identificador ou grupo que pertence a mais de um app instalado não associa nada. Exemplo
   real: 12 apps embutem `org.sparkle-project.Sparkle.Updater`.
+- A regra por nome é necessária: o ZapFast tem o identificador `me.paolino.fastsapp`, mas guarda
+  240 MB em `me.paolino.zapfast`.
 - Prefixo nunca basta: `com.google.Chrome` não alcança `com.google.Chrome.canary`.
 - Item com repositório git dentro vem desmarcado e com aviso, mesmo se a associação for
   exata. Se a busca por git não terminar, vale o mesmo.
@@ -93,18 +94,16 @@ Saved Application State, Logs e LaunchAgents.
 desinstalação tem validação própria: o app precisa ser um `.app` dentro das pastas lidas
 pela lista, e o dado precisa ser entrada direta das pastas de `~/Library` acima.
 
-### Sobras
+### Por que as sobras ficaram de fora
 
-Lista separada, só para revisão e com nada marcado. Entra o que tem nome no formato de
-identificador (`com.empresa.app`) e não pertence a app instalado, extensão embutida nem ao
-sistema. Ficam de fora:
+Foram testadas duas regras em 2026-12-21, só em leitura:
 
-- nomes simples, como `nod` e `ai-memory`, porque não há como saber o dono;
-- o que foi alterado nos últimos 30 dias;
-- identificadores com `com.apple.` em qualquer posição.
+- **Identificador sem app instalado:** 51 itens, 252 MB. Mas 242 MB eram do ZapFast, que está
+  instalado e usa outro identificador nos dados. O resto soma cerca de 10 MB.
+- **A mesma regra, sem itens recentes, do mesmo fornecedor ou com nome de app instalado:**
+  sobrou 1 item, o LaunchAgent do `ai-memory`, que está em uso.
 
-No teste de 2026-12-21, a regra sem o corte de 30 dias achou 51 itens e 252 MB. Desses,
-241 MB eram de `me.paolino.zapfast`, alterado na véspera. O ganho aqui é pequeno neste Mac.
+Ou seja, a lista ofereceria dados de ferramentas em uso para liberar quase nada.
 
 ### Tela
 
@@ -127,7 +126,6 @@ Estados: carregando, busca sem resultado, app aberto, senha cancelada e falha pa
 ### CLI
 
 - `take4prune apps [--app <caminho>] [--json]`: lista os apps ou detalha um.
-- `take4prune leftovers [--json]`: lista as sobras.
 - `take4prune uninstall --ids <...> [--dry-run] [--json]`: remove itens do último plano.
 
 ## Riscos
@@ -141,8 +139,8 @@ Estados: carregando, busca sem resultado, app aberto, senha cancelada e falha pa
 ## Testes
 
 Testes em Go, com pastas temporárias, para: associação exata, por nome e compartilhada;
-prefixo parecido; git dentro dos dados; validação de caminhos; app aberto; falha do app
-preservando os dados; e sobras. Um teste garante que nada disto entra no "Limpar o seguro".
+prefixo parecido; git dentro dos dados; validação de caminhos; app aberto; e falha do
+app preservando os dados. Um teste garante que nada disto entra no "Limpar o seguro".
 A tela é conferida no app compilado, com um app descartável.
 
 ## A cargo de quem constrói
