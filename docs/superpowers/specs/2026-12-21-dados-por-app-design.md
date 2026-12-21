@@ -137,7 +137,8 @@ que chegou ontem conta como recente. Sem data confiável, conta como recente.
 
 - **WhatsApp não testado:** ele não está neste Mac. Fontes não oficiais colocam as mídias em
   `Group Containers/group.net.whatsapp.WhatsApp.shared/Message/Media`, ao lado do banco de
-  conversas. O teste automático imita essa estrutura; a prova final precisa de um Mac com WhatsApp.
+  conversas. O teste automático imita essa estrutura. O usuário
+  decidiu entregar sem a prova real, e o PR precisa dizer isso.
 - **Mídia que não volta (aceito pelo usuário):** o app pode não baixar de novo o que foi apagado.
 - **Apagar um banco (aceito pelo usuário):** pode apagar conversas ou sair da conta. O aviso fica na
   linha e na confirmação.
