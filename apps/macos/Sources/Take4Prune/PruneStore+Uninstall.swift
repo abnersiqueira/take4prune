@@ -63,33 +63,37 @@ extension PruneStore {
             let appIsGone = app.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
             // Whatever failed after the app was gone is now a pending item on the list.
             if result.failedCount == 0 || appIsGone {
-                uninstallPlan = nil
+                closeApp()
             }
             await loadApps()
             await refreshAfterClean()
 
-            var message: String?
-            if result.trashedBytes > 0 {
-                message = l10n.movedToTrash(Formatters.bytes(result.trashedBytes))
-            } else if result.cleanedCount > 0 || result.reclaimedBytes > 0 {
-                message = l10n.reclaimedBanner(Formatters.bytes(result.reclaimedBytes), count: result.cleanedCount)
-            }
-            if let cask = app?.cask, appIsGone {
-                message = [message, l10n.caskHint(cask)].compactMap { $0 }.joined(separator: " ")
-            }
-            if let failed = result.outcomes.first(where: { !$0.success }) {
-                // The error hides the banner, so it also says what was moved.
-                lastError = [message, "\(failed.name): \(failed.error ?? "")"].compactMap { $0 }.joined(separator: " · ")
-            } else {
-                lastBannerMessage = message
-            }
+            show(result, note: appIsGone ? app?.cask.map(l10n.caskHint) : nil)
         } catch {
             lastError = error.localizedDescription
         }
     }
 
+    func show(_ result: CleanResult, note: String?) {
+        var message: String?
+        if result.trashedBytes > 0 {
+            message = l10n.movedToTrash(Formatters.bytes(result.trashedBytes))
+        } else if result.cleanedCount > 0 || result.reclaimedBytes > 0 {
+            message = l10n.reclaimedBanner(Formatters.bytes(result.reclaimedBytes), count: result.cleanedCount)
+        }
+        if let note {
+            message = [message, note].compactMap { $0 }.joined(separator: " ")
+        }
+        if let failed = result.outcomes.first(where: { !$0.success }) {
+            // The error hides the banner, so it also says what was removed.
+            lastError = [message, "\(failed.name): \(failed.error ?? "")"].compactMap { $0 }.joined(separator: " · ")
+        } else {
+            lastBannerMessage = message
+        }
+    }
+
     /// Asks the app to quit, as the Dock does, so it can save or refuse.
-    private func quit(_ app: InstalledApp) async -> Bool {
+    func quit(_ app: InstalledApp) async -> Bool {
         let path = URL(fileURLWithPath: app.path).standardizedFileURL.path
         let open = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.standardizedFileURL.path == path }
         open.forEach { $0.terminate() }

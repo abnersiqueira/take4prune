@@ -193,6 +193,7 @@ struct CleanItemOutcome: Identifiable, Codable {
     let patchPath: String?
     let trashedTo: String?
     let trashedBytes: Int64?
+    let files: Int?
     let error: String?
     let remaining: [RemainingItem]?
     let remainingCount: Int?
@@ -205,7 +206,7 @@ struct CleanItemOutcome: Identifiable, Codable {
         case patchPath = "patch_path"
         case trashedTo = "trashed_to"
         case trashedBytes = "trashed_bytes"
-        case error, remaining
+        case files, error, remaining
         case remainingCount = "remaining_count"
     }
 }
@@ -279,12 +280,15 @@ struct InstalledApp: Identifiable, Codable, Hashable {
     let sizeBytes: Int64
     let needsPassword: Bool
     let cask: String?
+    /// The size includes data that only matches the app's name.
+    let byName: Bool?
 
     enum CodingKeys: String, CodingKey {
         case name, path
         case sizeBytes = "size_bytes"
         case needsPassword = "needs_password"
         case cask
+        case byName = "by_name"
     }
 }
 
@@ -318,6 +322,53 @@ struct UninstallItem: Identifiable, Codable, Hashable {
 struct UninstallPlan: Codable {
     let app: InstalledApp?
     let items: [UninstallItem]
+}
+
+struct Amount: Codable, Hashable {
+    let files: Int?
+    let sizeBytes: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case files
+        case sizeBytes = "size_bytes"
+    }
+}
+
+/// A part of an app's data that can be deleted on its own.
+struct DataRow: Identifiable, Codable, Hashable {
+    let id: String
+    let kind: String
+    let name: String
+    let path: String?
+    let files: Int?
+    let sizeBytes: Int64
+    /// Media only: what is older than 30, 90 and 365 days.
+    let older: [String: Amount]?
+    let warning: String?
+    let byName: Bool?
+    let database: Bool?
+    let unreadable: Bool?
+
+    var isMedia: Bool { kind != "folder" && kind != "file" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, path, files, older, warning, database, unreadable
+        case sizeBytes = "size_bytes"
+        case byName = "by_name"
+    }
+}
+
+struct AppDataReport: Codable {
+    let rows: [DataRow]
+    let otherBytes: Int64
+    /// Sent back as it came, so the engine knows which rows were on screen.
+    let takenAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case rows
+        case otherBytes = "other_bytes"
+        case takenAt = "taken_at"
+    }
 }
 
 struct AppsReport: Codable {

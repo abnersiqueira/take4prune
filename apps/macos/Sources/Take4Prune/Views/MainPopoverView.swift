@@ -15,7 +15,9 @@ struct MainPopoverView: View {
             } else if store.showingHistory {
                 HistoryView(store: store)
             } else if store.showingUninstall {
-                if let plan = store.uninstallPlan {
+                if let app = store.openedApp {
+                    AppDetailView(store: store, app: app)
+                } else if let plan = store.uninstallPlan {
                     UninstallDetailView(store: store, plan: plan)
                 } else {
                     UninstallView(store: store)
@@ -258,16 +260,16 @@ struct MainPopoverView: View {
             withAnimation(.easeInOut(duration: 0.16)) { store.showingUninstall = true }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "xmark.app")
+                Image(systemName: "square.grid.2x2")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(Theme.textPrimary.opacity(0.85))
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l10n.uninstallTitle)
+                    Text(l10n.appsTitle)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(Theme.textPrimary)
-                    Text(l10n.uninstallSubtitle)
+                    Text(l10n.appsSubtitle)
                         .font(.system(size: 11.5))
                         .foregroundColor(Theme.textSecondary)
                 }

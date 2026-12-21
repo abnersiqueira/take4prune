@@ -27,6 +27,12 @@ final class PruneStore: ObservableObject {
     /// What is open on screen; nil shows the list of apps.
     @Published var uninstallPlan: UninstallPlan?
     @Published var uninstallSelection: Set<String> = []
+    @Published var openedApp: InstalledApp?
+    @Published var appTab = AppTab.data
+    @Published var appData: AppDataReport?
+    @Published var dataSelection: Set<String> = []
+    /// Age limit for media, in days. 0 means any age.
+    @Published var dataAge = 0
     @Published var isLoadingApps = false
     @Published var isLoadingPlan = false
 
@@ -155,17 +161,17 @@ final class PruneStore: ObservableObject {
     }
 
     /// Runs before a clean publishes its result, because `scan()` clears the messages on screen.
-    func refreshAfterClean() async {
+    func refreshAfterClean(keepingError: Bool = false) async {
         await loadHistory()
         // A scan that started before the clean ended would leave old numbers on screen.
         while isScanning { try? await Task.sleep(for: .milliseconds(200)) }
-        await scan()
+        await scan(keepingError: keepingError)
     }
 
-    func scan() async {
+    func scan(keepingError: Bool = false) async {
         guard !isScanning else { return }
         isScanning = true
-        lastError = nil
+        if !keepingError { lastError = nil }
         trashFailure = nil
         defer { isScanning = false }
 

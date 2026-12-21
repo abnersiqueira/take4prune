@@ -97,9 +97,47 @@ struct L10n {
             : "Nothing was deleted: the last scan was out of date. Try again."
     }
 
+    // Apps
+    var appsTitle: String { "Apps" }
+    var appsSubtitle: String { isPT ? "Veja os dados de cada app ou desinstale" : "See each app's data or uninstall it" }
+    var includesByName: String { isPT ? "inclui itens pelo nome" : "includes matches by name" }
+    var appSections: String { isPT ? "Seções do app" : "App sections" }
+    var dataTab: String { isPT ? "Dados" : "Data" }
+    var uninstallTab: String { isPT ? "Desinstalar" : "Uninstall" }
+    var measuringData: String { isPT ? "Medindo os dados…" : "Measuring data…" }
+    var noAppData: String { isPT ? "Este app não guarda dados relevantes." : "This app stores no significant data." }
+    var mediaSection: String { isPT ? "Mídias" : "Media" }
+    var bigItemsSection: String { isPT ? "Pastas e arquivos grandes" : "Big folders and files" }
+    var olderThan: String { isPT ? "Mais antigas que" : "Older than" }
+    var anyAge: String { isPT ? "Tudo" : "Any" }
+    var otherData: String { isPT ? "Outros" : "Other" }
+    var otherDataHint: String {
+        isPT ? "Configurações e pedaços menores. Não dá para apagar aqui." : "Settings and smaller pieces. They cannot be deleted here."
+    }
+    var matchedByNameOnly: String { isPT ? "Associado só pelo nome. Confira antes." : "Matched by name only. Check it first." }
+    var needsDiskAccess: String {
+        isPT
+            ? "Libere o Acesso Total ao Disco para o Take4Prune em Ajustes > Privacidade e Segurança."
+            : "Give Take4Prune Full Disk Access in Settings > Privacy & Security."
+    }
+    func fileCount(_ n: Int) -> String {
+        "\(n.formatted(.number.locale(Locale(identifier: isPT ? "pt_BR" : "en_US")))) " + (isPT ? (n == 1 ? "arquivo" : "arquivos") : (n == 1 ? "file" : "files"))
+    }
+    func confirmDataTitle(_ size: String, app: String, useTrash: Bool) -> String {
+        guard useTrash else { return isPT ? "Apagar \(size) de dados do \(app)?" : "Delete \(size) of \(app)'s data?" }
+        return isPT ? "Mover \(size) de dados do \(app) para a Lixeira?" : "Move \(size) of \(app)'s data to the Trash?"
+    }
+    func confirmDataMsg(app: String, media: Bool, database: Bool, useTrash: Bool) -> String {
+        var parts = [isPT ? "Se o \(app) estiver aberto, ele será fechado." : "If \(app) is open, it will quit."]
+        if media { parts.append(isPT ? "O app pode não conseguir baixar essas mídias de novo." : "The app may not be able to download this media again.") }
+        if database { parts.append(isPT ? "Inclui banco de dados: conversas ou contas podem ser perdidas." : "Includes a database: conversations or accounts may be lost.") }
+        parts.append(useTrash
+            ? (isPT ? "Os arquivos ficam na Lixeira até você esvaziá-la." : "The files stay in the Trash until you empty it.")
+            : cannotBeUndone)
+        return parts.joined(separator: " ")
+    }
+
     // Uninstall
-    var uninstallTitle: String { isPT ? "Desinstalar apps" : "Uninstall apps" }
-    var uninstallSubtitle: String { isPT ? "Remova um app e os dados dele" : "Remove an app and its data" }
     var searchApps: String { isPT ? "Buscar app" : "Search apps" }
     var measuringApps: String { isPT ? "Medindo os apps…" : "Measuring apps…" }
     var noAppsFound: String { isPT ? "Nenhum app encontrado" : "No apps found" }

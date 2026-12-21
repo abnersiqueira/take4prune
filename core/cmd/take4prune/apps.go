@@ -14,6 +14,7 @@ import (
 	"github.com/take4/take4prune/internal/apps"
 	"github.com/take4/take4prune/internal/cleaner"
 	"github.com/take4/take4prune/internal/config"
+	"github.com/take4/take4prune/internal/model"
 )
 
 func requireMac(command string) {
@@ -36,10 +37,23 @@ func printJSON(v any) {
 func cmdApps(args []string) {
 	fs := flag.NewFlagSet("apps", flag.ExitOnError)
 	app := fs.String("app", "", "Show what belongs to the app at this path")
+	data := fs.Bool("data", false, "With --app, show what its data is made of")
 	asJSON := fs.Bool("json", false, "Output JSON")
 	_ = fs.Parse(args)
 	requireMac("apps")
 	cfg := config.Load()
+
+	if *data {
+		if *app == "" {
+			fail(errors.New("--data needs --app"))
+		}
+		view, err := apps.InspectData(apps.DefaultRoots(), cfg, *app, time.Now())
+		if err != nil {
+			fail(err)
+		}
+		showData(view, *asJSON)
+		return
+	}
 
 	if *app != "" {
 		plan, err := apps.Inspect(apps.DefaultRoots(), cfg, *app)
@@ -81,6 +95,28 @@ func showPlan(plan apps.Plan, asJSON bool) {
 		return
 	}
 	printItems(plan.Items)
+}
+
+func showData(view apps.DataView, asJSON bool) {
+	if err := apps.SaveData(view); err != nil {
+		fail(err)
+	}
+	if asJSON {
+		printJSON(view)
+		return
+	}
+	for _, row := range view.Rows {
+		size := formatBytes(row.SizeBytes)
+		if row.Unreadable {
+			size = "no access"
+		}
+		note := row.Warning
+		if row.ByName {
+			note = "(matched by name) " + note
+		}
+		fmt.Printf("  %-20s %-8s %10s  %s  %s\n", row.ID, row.Kind, size, row.Name, note)
+	}
+	fmt.Printf("  %-20s %-8s %10s\n", "", "other", formatBytes(view.OtherBytes))
 }
 
 func printItems(items []apps.Item) {
@@ -128,17 +164,44 @@ func cmdUninstall(args []string) {
 			fmt.Fprintln(os.Stderr, saveErr)
 		}
 	}
+	report(cfg, res, err, *asJSON)
+}
+
+func cmdData(args []string) {
+	fs := flag.NewFlagSet("data", flag.ExitOnError)
+	ids := fs.String("ids", "", "Comma-separated row IDs from the last apps --app --data. id@90 only takes media older than 90 days")
+	seen := fs.String("seen", "", "taken_at of the rows on screen. Refuses when they were listed again since")
+	dryRun := fs.Bool("dry-run", false, "Preview without removing anything")
+	asJSON := fs.Bool("json", false, "Output JSON")
+	_ = fs.Parse(args)
+	requireMac("data")
+
+	picks, err := apps.ParsePicks(*ids)
+	if err != nil {
+		fail(err)
+	}
+	cfg, view := config.Load(), apps.LoadData()
+	// Another window or the CLI may have replaced what this screen shows with newer files.
+	if *seen != "" && *seen != view.TakenAt.Format(time.RFC3339Nano) {
+		report(cfg, model.CleanResult{}, apps.ErrStalePlan, *asJSON)
+	}
+	res, err := apps.RemoveData(apps.DefaultRoots(), cfg, apps.MacSystem(cfg), view, picks, time.Now(), *dryRun)
+	report(cfg, res, err, *asJSON)
+}
+
+// report ends a removal: it writes the history and tells the user what happened.
+func report(cfg model.Settings, res model.CleanResult, err error, asJSON bool) {
 	if errors.Is(err, apps.ErrStalePlan) {
 		err = errors.New(cfg.Tr("A lista mudou. Abra o app de novo.", "The list changed. Open the app again."))
 	}
 	if err != nil {
 		fail(err)
 	}
-	if !*dryRun && len(res.Outcomes) > 0 {
+	if !res.DryRun && len(res.Outcomes) > 0 {
 		cleaner.AppendAuditLog(res)
 	}
 
-	if *asJSON {
+	if asJSON {
 		printJSON(res)
 		return
 	}
@@ -149,7 +212,7 @@ func cmdUninstall(args []string) {
 		}
 		fmt.Printf("  - %-36s %10s  %s\n", o.Name, formatBytes(o.TrashedBytes+o.ReclaimedBytes), status)
 	}
-	if cfg.UseTrash && !*dryRun && res.CleanedCount > 0 {
+	if cfg.UseTrash && !res.DryRun && res.CleanedCount > 0 {
 		fmt.Println(cfg.Tr("Esvazie a Lixeira para liberar o espaço.", "Empty the Trash to free the space."))
 	}
 }

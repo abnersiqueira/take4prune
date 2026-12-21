@@ -152,6 +152,7 @@ type CleanItemOutcome struct {
 	TrashedTo      string `json:"trashed_to,omitempty"`
 	TrashedBytes   int64  `json:"trashed_bytes,omitempty"` // in the Trash, so not reclaimed yet
 	Error          string `json:"error,omitempty"`
+	Files          int    `json:"files,omitempty"` // how many went, when one item stands for many
 
 	Remaining      []RemainingItem `json:"remaining,omitempty"` // capped; RemainingCount is the full count
 	RemainingCount int             `json:"remaining_count,omitempty"`

@@ -37,6 +37,17 @@ func LoadPending(cfg model.Settings) []Item {
 	return items
 }
 
+func dataPath() string { return filepath.Join(config.ConfigDir(), "app_data.json") }
+
+// SaveData keeps the rows the user was shown, so RemoveData only accepts those.
+func SaveData(v DataView) error { return save(dataPath(), v) }
+
+func LoadData() DataView {
+	var v DataView
+	load(dataPath(), &v)
+	return v
+}
+
 func save(path string, v any) error {
 	if err := os.MkdirAll(config.ConfigDir(), 0o755); err != nil {
 		return err

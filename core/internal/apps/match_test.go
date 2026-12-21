@@ -273,7 +273,7 @@ func TestInspectRefusesUnknownApp(t *testing.T) {
 	}
 }
 
-func TestListAddsExactDataAndSortsBySize(t *testing.T) {
+func TestListAddsDataAndSortsBySize(t *testing.T) {
 	r := newRoots(t)
 	addApp(t, r, "Alfa", "com.x.alfa")
 	addApp(t, r, "Orca", "com.x.orca")
@@ -282,8 +282,8 @@ func TestListAddsExactDataAndSortsBySize(t *testing.T) {
 
 	got := List(r, en)
 
-	if len(got) != 2 || got[0].Name != "Orca" || got[0].SizeBytes < 5000 || got[0].SizeBytes > 50_000 {
-		t.Fatalf("want Orca first with its exact data only, got %+v", got)
+	if len(got) != 2 || got[0].Name != "Orca" || got[0].SizeBytes < 105_000 {
+		t.Fatalf("want Orca first with all of its data, got %+v", got)
 	}
 }
 
@@ -335,5 +335,40 @@ func TestLeftoversRules(t *testing.T) {
 	}
 	if plan.App != nil {
 		t.Error("leftovers have no app")
+	}
+}
+
+func TestListCountsWhatOnlyMatchesByName(t *testing.T) {
+	r := newRoots(t)
+	chrome := addApp(t, r, "Google Chrome", "com.google.Chrome")
+	put(t, filepath.Join(r.Library, "Application Support/Google/Chrome/x"), strings.Repeat("x", 1000))
+	orca := addApp(t, r, "Orca", "com.x.orca")
+	put(t, filepath.Join(r.Library, "Caches/com.x.orca/x"), strings.Repeat("x", 1000))
+	// Acme/Pro is inside Acme, and both match this app.
+	acme := addApp(t, r, "Acme Pro", "com.y.pro", key("CFBundleName", "Acme"))
+	put(t, filepath.Join(r.Library, "Application Support/Acme/Pro/x"), strings.Repeat("x", 100_000))
+
+	list := map[string]App{}
+	for _, a := range List(r, en) {
+		list[a.Path] = a
+	}
+	if a := list[chrome]; a.SizeBytes < 1000 || !a.ByName {
+		t.Errorf("chrome: %+v", a)
+	}
+	if a := list[orca]; a.SizeBytes < 1000 || a.ByName {
+		t.Errorf("orca has only exact data: %+v", a)
+	}
+	if a := list[acme]; a.SizeBytes > 150_000 {
+		t.Errorf("a folder was counted twice: %+v", a)
+	}
+
+	plan, err := Inspect(r, en, chrome)
+	if err != nil || plan.App.SizeBytes != list[chrome].SizeBytes {
+		t.Fatalf("err=%v detail=%d list=%d", err, plan.App.SizeBytes, list[chrome].SizeBytes)
+	}
+	for _, it := range plan.Items {
+		if it.Match == MatchName && it.Selected {
+			t.Errorf("a guess was preselected: %+v", it)
+		}
 	}
 }

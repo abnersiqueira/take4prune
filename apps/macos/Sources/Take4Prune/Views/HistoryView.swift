@@ -124,7 +124,7 @@ struct HistoryView: View {
             }
 
             let freed = run.outcomes.filter { $0.success || $0.reclaimedBytes > 0 }
-            let names = freed.prefix(3).map(\.name).joined(separator: ", ")
+            let names = freed.prefix(3).map { run in run.files.map { "\(run.name) (\(l10n.fileCount($0)))" } ?? run.name }.joined(separator: ", ")
             if !names.isEmpty {
                 let extra = freed.count > 3 ? " +\(freed.count - 3)" : ""
                 Text(names + extra)

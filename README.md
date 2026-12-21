@@ -28,9 +28,20 @@
 | 15 | **Local AI models** | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
 | 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. Emptied only on request (**Empty Trash** on the macOS main screen), permanently. |
 
-## Uninstall apps (macOS)
+## Apps (macOS)
 
-**Uninstall apps**, on the main screen, lists the apps in `/Applications` and `~/Applications` with their data in `~/Library`.
+**Apps**, on the main screen, lists the apps in `/Applications` and `~/Applications` with the size of the app and its data in `~/Library`. The total includes data that only matches the app's name, and says so.
+
+### Data
+
+Shows what an app's data is made of and deletes the parts you choose. Nothing is preselected, and the app is closed first.
+
+- **Media:** videos, photos, audio and documents, for example from chat apps, with an optional age limit (30, 90 or 365 days). A file's age counts from when it arrived or last changed on this Mac. Only folders made mostly of media count, so the images of a program are never touched.
+- **Big folders and files:** anything of 100 MB or more, such as Chrome's AI model, a virtual disk or a database. Databases, virtual disks and git repositories carry a warning.
+- **Other** is the rest: small pieces and settings. It cannot be deleted here.
+- Media that arrives after the screen was shown stays. Folders are deleted whole. An app may not be able to download deleted media again.
+
+### Uninstall
 
 - **Preselected:** the app and what is named after an identifier it declares. What only matches the app's name, or contains a git repository, is listed but left for you to check.
 - **Never removed:** `~/<app>` and `~/.<app>` folders, which often hold code, and services in `/Library`. They are only shown.
@@ -38,7 +49,7 @@
 - **The app goes first:** if it stays, so does its data. Whatever fails afterwards is kept under **Pending**.
 - **With *Move to Trash instead of deleting* on:** Finder moves everything, so **Put Back** works. Only sandbox containers, which Finder may not touch, are moved directly.
 - **Leftovers from removed apps** are a guess, so nothing is preselected.
-- None of this is part of `Clean what's safe` or the daily auto-clean.
+- Nothing on this screen is part of `Clean what's safe` or the daily auto-clean.
 
 ## v0.2.0 Highlights
 - **Launch at Login** (`SMAppService.mainApp`) + **Daily Safe Auto-Clean** (`LaunchAgent` + background timer)
@@ -83,6 +94,10 @@ make cli-all
 ./build/take4prune apps --app "/Applications/Some App.app"
 ./build/take4prune leftovers
 ./build/take4prune uninstall --ids <id1,id2> --dry-run
+
+# macOS: what an app's data is made of. The IDs come from the last `apps --app --data`.
+./build/take4prune apps --app "/Applications/Some App.app" --data
+./build/take4prune data --ids <id1,id2@90> --dry-run
 ```
 
 ### Tests
