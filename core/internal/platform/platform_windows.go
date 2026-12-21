@@ -218,3 +218,9 @@ func ProtectedCachePrefixes() []string {
 		"Windows",
 	}
 }
+
+// OwnedByUser is only meaningful on macOS, where apps can belong to the administrator.
+func OwnedByUser(path string) bool { return true }
+
+// CanWrite is only meaningful on macOS.
+func CanWrite(dir string) bool { return true }
