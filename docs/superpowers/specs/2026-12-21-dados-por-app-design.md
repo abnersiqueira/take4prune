@@ -92,9 +92,11 @@ aplica, de cima para baixo:
    `Code Cache`, `GPUCache` e `Extensions`.
 2. **Pasta de mídia:** tem 100 MB ou mais, e pelo menos 80% disso é foto, vídeo, áudio ou documento.
    Os arquivos desses tipos entram nas linhas por tipo. Não se aplica à pasta de cima, a que o
-   PR #3 associa: ela mistura mídias com bancos e configurações.
+   PR #3 associa: ela mistura mídias com bancos e configurações. Também não se aplica a pasta com
+   repositório git nem a pacotes, como `.photoslibrary`, que quebram se perderem uma foto.
 3. **Pasta comum:** se tem filhas ou arquivos com 100 MB ou mais, desce neles. Se não tem, vira uma
-   linha. Isso vale também para a pasta de cima de um app pequeno.
+   linha. A pasta de cima sem nada grande vira linha a partir de 10 MB; abaixo disso, e sempre em
+   Preferences e LaunchAgents, vai para "Outros".
 4. **Arquivo de 100 MB ou mais** que não é mídia vira uma linha, mesmo dentro de pasta de mídia. Um
    SQLite leva junto os arquivos `-wal`, `-shm` e `-journal`.
 5. O que sobra é somado em **Outros**, sem opção de apagar, para o total sempre fechar.
@@ -109,8 +111,11 @@ associação só pelo nome.
 
 ### Idade
 
-Vale a data mais recente entre modificação e criação do arquivo no disco. Assim, um vídeo antigo
-que chegou ontem conta como recente. Sem data confiável, conta como recente.
+Vale a data mais recente entre a modificação do conteúdo e a última alteração do registro do arquivo
+(`ctime`). Assim, um vídeo antigo que chegou ontem conta como recente. A data de criação não serve:
+no macOS ela recua junto quando o app copia a data original. Em 2.966 mídias reais deste Mac, o `ctime`
+deu o mesmo resultado que a data de modificação. Restaurar o Mac de um backup pode fazer tudo
+parecer recente; o erro é sempre para o lado de não apagar.
 
 ### Remoção
 
@@ -130,8 +135,8 @@ que chegou ontem conta como recente. Sem data confiável, conta como recente.
 ### CLI
 
 - `take4prune apps --app <caminho> --data [--json]`: mostra as linhas.
-- `take4prune data --ids <...> [--older-than <dias>] [--dry-run] [--json]`: apaga linhas do último
-  registro. `--older-than` só vale para mídias; com outra linha junto, recusa.
+- `take4prune data --ids <id[@dias],...> [--dry-run] [--json]`: apaga linhas do último registro.
+  `id@90` limita a linha ao que tem mais de 90 dias e só vale para mídias; em outra linha, é recusado.
 
 ## Riscos
 
@@ -155,7 +160,7 @@ nada disso entra no "Limpar o seguro". As telas são conferidas por imagem e com
 
 ## Decisões minhas, para conferir
 
-- Corte de 100 MB por linha e de 80% para pasta de mídia.
+- Corte de 100 MB por linha (10 MB na pasta de cima) e de 80% para pasta de mídia.
 - "Outros" não pode ser apagado ali: mistura configurações e pedaços pequenos. Para isso existe
   a aba Desinstalar.
 - "Dados" é a aba inicial, porque é a menos destrutiva.
@@ -163,4 +168,4 @@ nada disso entra no "Limpar o seguro". As telas são conferidas por imagem e com
 
 ## A cargo de quem constrói
 
-Nomes de tipos e arquivos, leitura em paralelo, limite de tempo, extensões de cada tipo, textos finais e ícones.
+Nomes de tipos e arquivos, leitura em paralelo, extensões de cada tipo, textos finais e ícones.
