@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestMain points HOME at a temp dir so no test can reach the real Library or ~/.take4prune.
@@ -15,6 +16,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	exitTimeout = 100 * time.Millisecond
 	os.Setenv("HOME", home)
 	os.Setenv("USERPROFILE", home)
 	code := m.Run()

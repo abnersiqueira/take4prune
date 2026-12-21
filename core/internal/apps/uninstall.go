@@ -17,8 +17,8 @@ import (
 // ErrStalePlan means the selection no longer matches what the user was shown.
 var ErrStalePlan = errors.New("the list changed, open the app again")
 
-// agentExit is how long an app may take to close after its LaunchAgent is unloaded.
-const agentExit = 5 * time.Second
+// exitTimeout is how long an app's processes may take to end after it quits. Tests shorten it.
+var exitTimeout = 5 * time.Second
 
 // Uninstall moves the selected items of plan and pending to the Trash, the app first.
 // It returns the items that are still waiting: those that failed after their app was gone.
@@ -87,24 +87,24 @@ func choose(plan Plan, pending []Item, ids []string) ([]Item, error) {
 	return selected, nil
 }
 
-// closed reports whether the app is closed. LaunchAgents would reopen it, so they are unloaded first.
+// closed reports whether the app is closed. LaunchAgents would reopen it, so they are unloaded first,
+// and helper processes may take a moment to end.
 func closed(sys System, plan Plan, selected []Item, dryRun bool) bool {
 	if !sys.Running(plan.App.Path) {
 		return true
 	}
-	unloaded := false
+	if dryRun {
+		return false
+	}
 	for _, it := range plan.Items {
 		chosen := slices.ContainsFunc(selected, func(s Item) bool { return s.ID == it.ID })
-		if it.Folder == launchAgents && (chosen || it.Match == MatchService) && !dryRun {
-			unloaded = sys.Bootout(it.Path) == nil || unloaded
+		if it.Folder == launchAgents && (chosen || it.Match == MatchService) {
+			_ = sys.Bootout(it.Path) // fails when it was not loaded
 		}
 	}
-	for deadline := time.Now().Add(agentExit); unloaded; time.Sleep(200 * time.Millisecond) {
+	for deadline := time.Now().Add(exitTimeout); time.Now().Before(deadline); time.Sleep(exitTimeout / 25) {
 		if !sys.Running(plan.App.Path) {
 			return true
-		}
-		if time.Now().After(deadline) {
-			break
 		}
 	}
 	return false

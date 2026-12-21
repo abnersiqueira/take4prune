@@ -194,6 +194,18 @@ func TestRunningAppBlocksEverything(t *testing.T) {
 	}
 }
 
+func TestWaitsForHelperProcessesToExit(t *testing.T) {
+	o, mac := newOrca(t), newFakeMac(t)
+	checks := 0
+	mac.running = func() bool { checks++; return checks < 3 }
+
+	res, _, err := Uninstall(o.r, en, mac.system(), o.plan, nil, ids(o.plan.Items), false)
+
+	if err != nil || res.CleanedCount != 3 {
+		t.Fatalf("err=%v res=%+v", err, res)
+	}
+}
+
 func TestAgentIsUnloadedBeforeMoving(t *testing.T) {
 	o, mac := newOrca(t), newFakeMac(t)
 	agent := put(t, filepath.Join(o.r.Library, "LaunchAgents/com.x.orca.plist"), plist(key("Program", o.app+"/x")))
