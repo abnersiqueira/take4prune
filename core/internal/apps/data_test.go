@@ -216,3 +216,44 @@ func TestFileAge(t *testing.T) {
 		t.Errorf("a date in the future must count as new: %v", got)
 	}
 }
+
+// The rest of Default is mostly media, but an extension's icon is still part of a program.
+func TestSmallProgramFolderInsideMediaIsNotMedia(t *testing.T) {
+	_, view := rowsOf(t, en, map[string]int{
+		group + "Default/Media/v.mp4": 9000, group + "Default/Extensions/e/icon.png": 300, group + "Default/Cache/big.jpg": 1200,
+	})
+	row(t, view, "folder", "Cache")
+	if len(view.Rows) != 2 || view.OtherBytes != 300 {
+		t.Errorf("%+v", view)
+	}
+}
+
+// Everything in a container sits in Data, next to settings and the user's documents.
+func TestContainerDataIsNotAMediaFolder(t *testing.T) {
+	const data = "Containers/com.x.orca/Data/"
+	r, view := rowsOf(t, en, map[string]int{
+		data + "Library/Media/v.mp4": 9000, data + "Documents/contract.pdf": 300, data + "Library/sticker.png": 200,
+	})
+	if len(view.Rows) != 1 || view.OtherBytes != 500 || !slices.Equal(view.MediaFolders, []string{filepath.Join(r.Library, data, "Library/Media")}) {
+		t.Errorf("%+v", view)
+	}
+}
+
+func TestDatabaseWithoutAKnownExtension(t *testing.T) {
+	_, view := rowsOf(t, en, map[string]int{
+		group + "postbox/db_sqlite": 300, group + "postbox/db_sqlite-wal": 2000, group + "lost-wal": 1500,
+	})
+	if db := row(t, view, "file", "postbox/db_sqlite"); db.SizeBytes != 2300 || !db.Database {
+		t.Errorf("%+v", db)
+	}
+	if !row(t, view, "file", "lost-wal").Database {
+		t.Errorf("no warning: %+v", view.Rows)
+	}
+}
+
+func TestPackageHasAWarning(t *testing.T) {
+	_, view := rowsOf(t, en, map[string]int{group + "L.photoslibrary/a.jpg": 3000})
+	if l := row(t, view, "folder", "L.photoslibrary"); l.Warning == "" {
+		t.Errorf("%+v", l)
+	}
+}

@@ -94,12 +94,14 @@ aplica, de cima para baixo:
 2. **Pasta de mídia:** tem 100 MB ou mais, e pelo menos 80% disso é foto, vídeo, áudio ou documento.
    Os arquivos desses tipos entram nas linhas por tipo. Não se aplica à pasta de cima, a que o
    PR #3 associa: ela mistura mídias com bancos e configurações. Também não se aplica a pasta com
-   repositório git nem a pacotes, como `.photoslibrary`, que quebram se perderem uma foto.
+   repositório git, a pacotes, como `.photoslibrary`, que quebram se perderem uma foto, nem às pastas
+   que todo app em sandbox tem (`Data`, `Data/Library`, `Data/Documents`). O que está em pasta conhecida
+   dentro dela, como `Extensions`, nunca conta como mídia.
 3. **Pasta comum:** se tem filhas ou arquivos com 100 MB ou mais, desce neles. Se não tem, vira uma
    linha. A pasta de cima sem nada grande vira linha a partir de 10 MB; abaixo disso, e sempre em
    Preferences e LaunchAgents, vai para "Outros".
 4. **Arquivo de 100 MB ou mais** que não é mídia vira uma linha, mesmo dentro de pasta de mídia. Um
-   SQLite leva junto os arquivos `-wal`, `-shm` e `-journal`.
+   banco SQLite, com qualquer nome, leva junto os arquivos `-wal`, `-shm` e `-journal`.
 5. O que sobra é somado em **Outros**, sem opção de apagar, para o total sempre fechar.
 
 A regra 2 olha a pasta, e não só a extensão, porque apagar por extensão no app inteiro quebraria programas: as extensões do

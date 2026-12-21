@@ -125,6 +125,14 @@ func knownName(cfg model.Settings, folder string) string {
 	return ""
 }
 
+// isProgram tells folders whose images and documents belong to a program, not to the user.
+func isProgram(folder string) bool {
+	return isPackage(folder) || knownName(model.Settings{}, folder) != ""
+}
+
+// containerFolders are where every sandboxed app keeps everything, so what they hold is always mixed.
+var containerFolders = []string{"Data", "Data/Documents", "Data/Library", "Data/Library/Application Support", "Data/Library/Caches"}
+
 func mediaName(cfg model.Settings, kind RowKind) string {
 	switch kind {
 	case RowVideo:
@@ -182,6 +190,9 @@ func (n *node) include(c node) {
 	n.git = n.git || n.repo || c.git
 	n.pack = n.pack || c.pack
 	for kind, t := range c.media {
+		if c.dir && isProgram(filepath.Base(c.path)) {
+			break
+		}
 		if n.media[kind] == nil {
 			n.media[kind] = &tally{}
 		}
@@ -196,7 +207,7 @@ func readNode(path string, info os.FileInfo, now time.Time) node {
 	n := node{path: path, dir: info.IsDir(), media: map[RowKind]*tally{}}
 	if !n.dir {
 		n.size = platform.FileUsage(info)
-		n.database = hasExt(path, databaseExtensions)
+		n.database = hasExt(path, databaseExtensions) || databaseOf(path) != ""
 		if kind := mediaKind(path); kind != "" {
 			one := Amount{1, n.size}
 			t := &tally{Amount: one, older: map[int]Amount{}}
@@ -211,7 +222,7 @@ func readNode(path string, info os.FileInfo, now time.Time) node {
 	}
 	n.pack = isPackage(path)
 	entries, _ := os.ReadDir(path)
-	databases := map[string]int{} // SQLite files here, by name, to their place in files
+	places := map[string]int{} // file names to their place in files
 	var files []node
 	for _, e := range entries {
 		info, err := e.Info()
@@ -223,14 +234,13 @@ func readNode(path string, info os.FileInfo, now time.Time) node {
 			n.include(c)
 			continue
 		}
-		// ReadDir sorts, so a database comes before its companions.
-		if i, ok := databases[databaseOf(e.Name())]; ok {
+		// ReadDir sorts, so a database comes before its companions. Many have no known extension.
+		if i, ok := places[databaseOf(e.Name())]; ok {
 			files[i].size += c.size
+			files[i].database = true
 			continue
 		}
-		if c.database {
-			databases[e.Name()] = len(files)
-		}
+		places[e.Name()] = len(files)
 		files = append(files, c)
 	}
 	for _, f := range files {
@@ -261,6 +271,9 @@ type viewer struct {
 func (v *viewer) split(n node, top bool) {
 	name := filepath.Base(n.path)
 	known := knownName(v.cfg, name)
+	if rel, err := filepath.Rel(v.item.Path, n.path); err == nil && v.item.Folder == "Containers" {
+		top = top || slices.Contains(containerFolders, rel)
+	}
 	switch {
 	case n.size < bigRow && !top:
 		v.view.OtherBytes += n.size
@@ -300,6 +313,9 @@ func (v *viewer) addRow(n node, name string) {
 	if n.git {
 		warnings = append(warnings, gitFound(v.cfg))
 	}
+	if n.dir && isPackage(n.path) {
+		warnings = append(warnings, v.cfg.Tr("Biblioteca ou pacote: tudo o que há dentro sai junto.", "Library or package: everything inside goes with it."))
+	}
 	if row.Database {
 		warnings = append(warnings, v.cfg.Tr("Banco de dados: pode conter conversas ou contas.", "Database: may contain conversations or accounts."))
 	}
@@ -319,16 +335,18 @@ func (v *viewer) addMedia(n node) {
 		}
 		v.media[kind].add(*t)
 	}
-	v.view.OtherBytes += n.size - n.mediaSize() - v.bigFiles(n)
+	v.view.OtherBytes += n.size - n.mediaSize() - v.bigParts(n)
 }
 
-// bigFiles gives the big files that are not media, below a media folder, their own rows.
-func (v *viewer) bigFiles(n node) (total int64) {
+// bigParts gives the big parts of a media folder that are not media their own rows.
+func (v *viewer) bigParts(n node) (total int64) {
 	for _, c := range n.children {
-		if c.dir {
-			total += v.bigFiles(c)
-		} else if mediaKind(c.path) == "" {
-			v.addRow(c, "")
+		known := knownName(v.cfg, filepath.Base(c.path))
+		switch {
+		case c.dir && known == "":
+			total += v.bigParts(c)
+		case c.dir || mediaKind(c.path) == "":
+			v.addRow(c, known)
 			total += c.size
 		}
 	}

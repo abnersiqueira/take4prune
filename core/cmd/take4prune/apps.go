@@ -170,6 +170,7 @@ func cmdUninstall(args []string) {
 func cmdData(args []string) {
 	fs := flag.NewFlagSet("data", flag.ExitOnError)
 	ids := fs.String("ids", "", "Comma-separated row IDs from the last apps --app --data. id@90 only takes media older than 90 days")
+	seen := fs.String("seen", "", "taken_at of the rows on screen. Refuses when they were listed again since")
 	dryRun := fs.Bool("dry-run", false, "Preview without removing anything")
 	asJSON := fs.Bool("json", false, "Output JSON")
 	_ = fs.Parse(args)
@@ -179,8 +180,12 @@ func cmdData(args []string) {
 	if err != nil {
 		fail(err)
 	}
-	cfg := config.Load()
-	res, err := apps.RemoveData(apps.DefaultRoots(), cfg, apps.MacSystem(cfg), apps.LoadData(), picks, time.Now(), *dryRun)
+	cfg, view := config.Load(), apps.LoadData()
+	// Another window or the CLI may have replaced what this screen shows with newer files.
+	if *seen != "" && *seen != view.TakenAt.Format(time.RFC3339Nano) {
+		report(cfg, model.CleanResult{}, apps.ErrStalePlan, *asJSON)
+	}
+	res, err := apps.RemoveData(apps.DefaultRoots(), cfg, apps.MacSystem(cfg), view, picks, time.Now(), *dryRun)
 	report(cfg, res, err, *asJSON)
 }
 

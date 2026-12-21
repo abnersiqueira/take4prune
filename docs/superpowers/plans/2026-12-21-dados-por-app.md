@@ -64,7 +64,7 @@ r=0; for p in $a $b $c; do wait $p || r=1; done; exit $r
 **Interfaces:**
 - Produces: `func related(r Roots, cfg model.Settings, m matcher, app App) []Item`: entradas exatas, por nome e `Fornecedor/App`, com `Path`, `Folder` e `Match`, sem as ignoradas. `App.ByName bool` (`json:"by_name,omitempty"`).
 
-- [ ] **Step 1: Teste que falha.** `TestListCountsWhatOnlyMatchesByName`: app "Google Chrome" (`com.google.Chrome`) com 1000 bytes em `Application Support/Google/Chrome` e app "Orca" só com dados exatos.
+- [x] **Step 1: Teste que falha.** `TestListCountsWhatOnlyMatchesByName`: app "Google Chrome" (`com.google.Chrome`) com 1000 bytes em `Application Support/Google/Chrome` e app "Orca" só com dados exatos.
 
 ```go
 if chrome.SizeBytes < 1000 || !chrome.ByName { t.Fatalf("%+v", chrome) }
@@ -72,10 +72,10 @@ if orca.ByName { t.Fatal("orca has only exact data") }
 ```
 
   No mesmo teste, `Inspect` do Chrome: `plan.App.SizeBytes == chrome.SizeBytes`, e o item por nome continua com `Selected == false`.
-- [ ] **Step 2:** `cd core && go test ./internal/apps/ -run ListCounts`. Esperado: FAIL (não compila, falta `ByName`).
-- [ ] **Step 3:** Extrair `related` de `Inspect` e usá-la em `List` e `Inspect`. `SizeBytes` soma app, exatos e por nome nos dois; `ByName` é verdadeiro quando algum item por nome entrou. Ajustar o comentário do campo `SizeBytes` e testes antigos que esperem o total sem os itens por nome.
-- [ ] **Step 4:** `go test ./internal/apps/`. Esperado: `ok`.
-- [ ] **Step 5:** Commit "Soma na lista de apps o que só bate pelo nome".
+- [x] **Step 2:** `cd core && go test ./internal/apps/ -run ListCounts`. Esperado: FAIL (não compila, falta `ByName`).
+- [x] **Step 3:** Extrair `related` de `Inspect` e usá-la em `List` e `Inspect`. `SizeBytes` soma app, exatos e por nome nos dois; `ByName` é verdadeiro quando algum item por nome entrou. Ajustar o comentário do campo `SizeBytes` e testes antigos que esperem o total sem os itens por nome.
+- [x] **Step 4:** `go test ./internal/apps/`. Esperado: `ok`.
+- [x] **Step 5:** Commit "Soma na lista de apps o que só bate pelo nome".
 
 ### Task 2: Dividir os dados em linhas
 
@@ -112,7 +112,7 @@ func FileChanged(info os.FileInfo) time.Time
 
   Cortes como variáveis `bigRow = 100_000_000`, `topRow = 10_000_000`; o `TestMain` usa 1000 e 100.
 
-- [ ] **Step 1: Testes que falham.** Um ajudante `rowsOf(t, files map[string]int) DataView` cria o app "Orca" e arquivos relativos a `~/Library`. Todos conferem `soma(Rows) + OtherBytes == total dos arquivos`.
+- [x] **Step 1: Testes que falham.** Um ajudante `rowsOf(t, files map[string]int) DataView` cria o app "Orca" e arquivos relativos a `~/Library`. Todos conferem `soma(Rows) + OtherBytes == total dos arquivos`.
 
 | Teste | Entrada, em `Group Containers/com.x.orca` salvo indicação | Esperado |
 |---|---|---|
@@ -127,9 +127,9 @@ func FileChanged(info os.FileInfo) time.Time
 | `TestUnreadableFolder` | pasta `0o000` | linha com `Unreadable` |
 
   `TestAgesUseTheNewestDate`: vídeo com `Chtimes` de 400 dias atrás, criado agora: `Older[30].Files == 0`. `now` avançado em 100 dias no `InspectData` faz o mesmo vídeo contar em 30 e 90, não em 365. `TestFileAge`, com um `os.FileInfo` falso sem `Stat_t`: 100 dias atrás dá 100 dias; data futura dá 0.
-- [ ] **Step 2:** `go test ./internal/apps/ -run 'WhatsApp|Program|Packages|Descends|Known|TopFolder|UpperCase|WithoutData|Unreadable|Age'`. Esperado: FAIL ao compilar.
-- [ ] **Step 3:** `FileChanged`: no macOS, o maior entre `ModTime` e `Ctimespec`; nos outros, `ModTime`. `fileAge` parte dele.
-- [ ] **Step 4:** `InspectData`. Percorre cada item de `related` uma vez, montando a árvore com tamanho, tamanho por tipo, git e arquivos grandes; links simbólicos são pulados. Depois divide:
+- [x] **Step 2:** `go test ./internal/apps/ -run 'WhatsApp|Program|Packages|Descends|Known|TopFolder|UpperCase|WithoutData|Unreadable|Age'`. Esperado: FAIL ao compilar.
+- [x] **Step 3:** `FileChanged`: no macOS, o maior entre `ModTime` e `Ctimespec`; nos outros, `ModTime`. `fileAge` parte dele.
+- [x] **Step 4:** `InspectData`. Percorre cada item de `related` uma vez, montando a árvore com tamanho, tamanho por tipo, git e arquivos grandes; links simbólicos são pulados. Depois divide:
 
 ```text
 split(node, top):
@@ -143,8 +143,8 @@ split(node, top):
 ```
 
   Um arquivo de mídia grande solto fora de pasta de mídia também vira linha `file`. Tipos: vídeo `mp4 mov m4v mkv webm avi 3gp`; foto `jpg jpeg png heic webp gif tiff`; áudio `opus ogg mp3 m4a aac wav caf amr`; documento `pdf doc docx xls xlsx ppt pptx zip rar`. Banco: `sqlite sqlite3 db sqlitedb`, levando `-wal`, `-shm` e `-journal`. Pacotes: `photoslibrary app bundle framework fcpbundle logicx band`. Nomes conhecidos (pt/en): `OptGuideOnDeviceModel` Modelo de IA do Chrome / Chrome AI model; `Service Worker` Dados offline de sites / Offline site data; `IndexedDB` Bancos de dados de sites / Site databases; `Cache`, `Code Cache` e `GPUCache` Cache; `Extensions` Extensões / Extensions. Outras linhas usam o caminho relativo à pasta de cima. `IndexedDB` recebe o aviso de banco. Avisos se acumulam com espaço, como em `measure`: só pelo nome, git, banco ("Banco de dados: pode conter conversas ou contas." / "Database: may contain conversations or accounts."), disco virtual ("Disco virtual: contém suas máquinas e arquivos." / "Virtual disk: holds your machines and files."). Mídias primeiro, por tamanho; depois as outras, por tamanho. IDs por `itemID`: `kind + ":" + app.Path` nas mídias, o caminho nas outras.
-- [ ] **Step 5:** `go test ./internal/apps/`. Esperado: `ok`.
-- [ ] **Step 6:** Commit "Divide os dados de um app em linhas".
+- [x] **Step 5:** `go test ./internal/apps/`. Esperado: `ok`.
+- [x] **Step 6:** Commit "Divide os dados de um app em linhas".
 
 ### Task 3: Apagar as linhas escolhidas
 
@@ -160,7 +160,7 @@ func ParsePicks(s string) ([]Pick, error)     // "app_a@90,app_b"
 func RemoveData(r Roots, cfg model.Settings, sys System, view DataView, picks []Pick, now time.Time, dryRun bool) (model.CleanResult, error)
 ```
 
-- [ ] **Step 1: Testes que falham**, sobre a árvore do `TestWhatsAppLikeContainer`:
+- [x] **Step 1: Testes que falham**, sobre a árvore do `TestWhatsAppLikeContainer`:
 
 | Teste | Confere |
 |---|---|
@@ -177,14 +177,14 @@ func RemoveData(r Roots, cfg model.Settings, sys System, view DataView, picks []
 | `TestMediaGoesToOneTrashFolder` | `use_trash`: uma entrada só em `platform.TrashDir()`, com subpastas mantidas, `TrashedBytes >= 5000` e `ReclaimedBytes == 0` |
 | `TestDataDryRunChangesNothing` | `dryRun`: números iguais, disco igual |
 
-- [ ] **Step 2:** `go test ./internal/apps/ -run 'Picks|Chosen|AgeLimit|Newer|Database|AgeOn|OpenApp|Changed|Swapped|OneFailure|OneTrash|DataDryRun'`. Esperado: FAIL ao compilar.
-- [ ] **Step 3:** `RemoveData`: valida picks, app e fechamento antes de tocar em algo. Cada linha gera um resultado com `Action: "app_data"`. Caminho aceito só se for igual ou estiver dentro de um item atual de `related`, sem link no meio (`inside`), sem ser ignorado e sem git que a linha não avisava.
+- [x] **Step 2:** `go test ./internal/apps/ -run 'Picks|Chosen|AgeLimit|Newer|Database|AgeOn|OpenApp|Changed|Swapped|OneFailure|OneTrash|DataDryRun'`. Esperado: FAIL ao compilar.
+- [x] **Step 3:** `RemoveData`: valida picks, app e fechamento antes de tocar em algo. Cada linha gera um resultado com `Action: "app_data"`. Caminho aceito só se for igual ou estiver dentro de um item atual de `related`, sem link no meio (`inside`), sem ser ignorado e sem git que a linha não avisava.
   - Mídia: percorre `view.MediaFolders`, mantém `mediaKind(nome) == Kind`, `fileAge >= OlderThan` e `FileChanged` até `TakenAt`, e não entra em links, pacotes ou pastas com git. Apaga por `os.OpenRoot(pasta)` e `Root.Remove(rel)`, para um link trocado no caminho não desviar. Arquivo que já sumiu não é falha.
   - Lixeira: mídias vão por `os.Rename` para `TrashDir()/<App> · <Tipo> <2006-01-02 150405>/<caminho relativo a ~/Library>`; as outras linhas usam `sys.Trash` e a trava `platform.CanWrite` da pasta-mãe.
   - Pasta ou arquivo sem Lixeira: `os.RemoveAll`, com a mensagem de permissão de `erase`; extrair essa mensagem para uma função comum.
   - Falha de mídia: "N arquivo(s) não saíram: <motivo do primeiro>" / "N file(s) stayed: …", sem o nome do arquivo.
-- [ ] **Step 4:** `go test ./internal/apps/`. Esperado: `ok`.
-- [ ] **Step 5:** Commit "Apaga as partes escolhidas dos dados de um app".
+- [x] **Step 4:** `go test ./internal/apps/`. Esperado: `ok`.
+- [x] **Step 5:** Commit "Apaga as partes escolhidas dos dados de um app".
 
 ### Task 4: CLI
 
@@ -193,11 +193,11 @@ func RemoveData(r Roots, cfg model.Settings, sys System, view DataView, picks []
 **Interfaces:**
 - Produces: `apps --app <caminho> --data [--json]` grava e imprime `DataView`; `data --ids <id[@dias],...> [--dry-run] [--json]` imprime `CleanResult`.
 
-- [ ] **Step 1:** Teste `TestSafeCleanNeverSeesAppData`: `SaveData` com uma linha, `Execute` com `SafeOnly` sobre um relatório vazio: nenhum resultado e o arquivo da linha continua lá.
-- [ ] **Step 2:** `cmdData`, seguindo `cmdUninstall`: `requireMac`, `fail`, mensagem de `ErrStalePlan`, `AppendAuditLog` quando não é `dry-run`. Sem `--json`, `--data` imprime uma linha por item e "Outros". `--data` sem `--app` falha com `--data needs --app`. Incluir os dois na ajuda e no README.
-- [ ] **Step 3:** Verificação completa. Esperado: tudo `ok`, código 0. Depois `GOOS=linux go vet ./...` e `GOOS=windows go vet ./...`, sem saída.
-- [ ] **Step 4:** Só leitura, em dados reais: `./build/take4prune apps --app "/Applications/Google Chrome.app" --data` mostra "Modelo de IA do Chrome" com mais de 4 GB; repetir com o Spark, que precisa ter mais de uma linha. Se não tiver, parar e rever a regra 3.
-- [ ] **Step 5:** Commit "Expõe os dados por app na CLI".
+- [x] **Step 1:** Teste `TestSafeCleanNeverSeesAppData`: `SaveData` com uma linha, `Execute` com `SafeOnly` sobre um relatório vazio: nenhum resultado e o arquivo da linha continua lá.
+- [x] **Step 2:** `cmdData`, seguindo `cmdUninstall`: `requireMac`, `fail`, mensagem de `ErrStalePlan`, `AppendAuditLog` quando não é `dry-run`. Sem `--json`, `--data` imprime uma linha por item e "Outros". `--data` sem `--app` falha com `--data needs --app`. Incluir os dois na ajuda e no README.
+- [x] **Step 3:** Verificação completa. Esperado: tudo `ok`, código 0. Depois `GOOS=linux go vet ./...` e `GOOS=windows go vet ./...`, sem saída.
+- [x] **Step 4:** Só leitura, em dados reais: `./build/take4prune apps --app "/Applications/Google Chrome.app" --data` mostra "Modelo de IA do Chrome" com mais de 4 GB; repetir com o Spark, que precisa ter mais de uma linha. Se não tiver, parar e rever a regra 3.
+- [x] **Step 5:** Commit "Expõe os dados por app na CLI".
 
 ### Task 5: Telas
 
@@ -207,20 +207,20 @@ func RemoveData(r Roots, cfg model.Settings, sys System, view DataView, picks []
 - Consumes: o JSON da Task 4.
 - Produces: `struct Amount`, `DataRow` (`older: [String: Amount]?`), `AppDataReport`; `InstalledApp.byName: Bool?`; em `PruneStore`: `openedApp: InstalledApp?`, `appData: AppDataReport?`, `dataSelection: Set<String>`, `dataAge: Int` (0, 30, 90, 365), `openApp(_:)`, `loadAppData()`, `removeSelectedData()`.
 
-- [ ] **Step 1:** Modelos e `PruneStore+AppData.swift`. `openApp` zera seleção e idade e carrega os dados. `removeSelectedData` fecha o app com o `quit` atual (tirar o `private`), manda `id@dias` nas mídias quando `dataAge > 0`, recarrega dados e lista e mostra o resultado como em `uninstall`.
-- [ ] **Step 2:** `AppDetailView`: `UninstallTopBar` e um `Picker` segmentado Dados/Desinstalar, com Dados inicial. A aba Desinstalar chama `openUninstall` ao ser aberta. `UninstallDetailView` só desenha a própria barra quando `plan.app == nil`, o caso das sobras. Desinstalar com sucesso também limpa `openedApp`.
-- [ ] **Step 3:** `AppDataView`, conforme o esboço do desenho: seções "Mídias" (com o filtro) e "Pastas e arquivos grandes", "Outros" sem caixa de seleção, `StatusPill`, barra de ação. Contagem e tamanho das mídias vêm de `older[dataAge]`; mídia com 0 arquivos no filtro fica desabilitada. Linha sem acesso fica desabilitada e indica o Acesso Total ao Disco. Vazio: "Este app não guarda dados relevantes." / "This app stores no significant data."
-- [ ] **Step 4:** Confirmação. Título: "Apagar <tamanho> de dados do <app>?". Mensagem, na ordem: o app será fechado; com mídia, "O app pode não conseguir baixar essas mídias de novo."; com aviso de banco, "Inclui banco de dados: conversas ou contas podem ser perdidas."; por fim `cannotBeUndone` ou o texto da Lixeira.
-- [ ] **Step 5:** Lista: o cartão e o título passam a "Apps" / "Apps", com subtítulo "Veja os dados de cada app ou desinstale" / "See each app's data or uninstall it". `byName` mostra "inclui itens pelo nome" / "includes matches by name" sob o nome. Histórico: nome da linha com a contagem quando houver `files`.
-- [ ] **Step 6:** `make macos`. Esperado: `Done!`, sem erros.
-- [ ] **Step 7:** Conferir por imagem, com motor só de leitura, em pt e en: lista, Chrome, OrbStack, app sem dados e um relatório falso no formato do WhatsApp, com o filtro em 90 dias.
-- [ ] **Step 8:** Commit "Adiciona a aba Dados aos apps".
+- [x] **Step 1:** Modelos e `PruneStore+AppData.swift`. `openApp` zera seleção e idade e carrega os dados. `removeSelectedData` fecha o app com o `quit` atual (tirar o `private`), manda `id@dias` nas mídias quando `dataAge > 0`, recarrega dados e lista e mostra o resultado como em `uninstall`.
+- [x] **Step 2:** `AppDetailView`: `UninstallTopBar` e um `Picker` segmentado Dados/Desinstalar, com Dados inicial. A aba Desinstalar chama `openUninstall` ao ser aberta. `UninstallDetailView` só desenha a própria barra quando `plan.app == nil`, o caso das sobras. Desinstalar com sucesso também limpa `openedApp`.
+- [x] **Step 3:** `AppDataView`, conforme o esboço do desenho: seções "Mídias" (com o filtro) e "Pastas e arquivos grandes", "Outros" sem caixa de seleção, `StatusPill`, barra de ação. Contagem e tamanho das mídias vêm de `older[dataAge]`; mídia com 0 arquivos no filtro fica desabilitada. Linha sem acesso fica desabilitada e indica o Acesso Total ao Disco. Vazio: "Este app não guarda dados relevantes." / "This app stores no significant data."
+- [x] **Step 4:** Confirmação. Título: "Apagar <tamanho> de dados do <app>?". Mensagem, na ordem: o app será fechado; com mídia, "O app pode não conseguir baixar essas mídias de novo."; com aviso de banco, "Inclui banco de dados: conversas ou contas podem ser perdidas."; por fim `cannotBeUndone` ou o texto da Lixeira.
+- [x] **Step 5:** Lista: o cartão e o título passam a "Apps" / "Apps", com subtítulo "Veja os dados de cada app ou desinstale" / "See each app's data or uninstall it". `byName` mostra "inclui itens pelo nome" / "includes matches by name" sob o nome. Histórico: nome da linha com a contagem quando houver `files`.
+- [x] **Step 6:** `make macos`. Esperado: `Done!`, sem erros.
+- [x] **Step 7:** Conferir por imagem, com motor só de leitura, em pt e en: lista, Chrome, OrbStack, app sem dados e um relatório falso no formato do WhatsApp, com o filtro em 90 dias.
+- [x] **Step 8:** Commit "Adiciona a aba Dados aos apps".
 
 ### Task 6: Prova real e entrega
 
-- [ ] **Step 1:** Criar um app descartável em sandbox, com vídeos e fotos falsos no container, parte com `touch -t` de um ano atrás. O `ctime` não pode ser recuado, então o corte por idade só é provado nos testes da Task 3; aqui se prova que ele não apaga nada recente.
-- [ ] **Step 2:** Com a CLI compilada, `--dry-run` e depois `video@90`: nada sai, nem os com data antiga. Em seguida `video`: conferir com listagem antes e depois que só os vídeos saíram e que a Lixeira não mudou. Repetir com `use_trash` ligado em um `HOME` temporário, sem mexer no ajuste do usuário.
-- [ ] **Step 3:** Desinstalar o app descartável e conferir que nada dele ficou.
-- [ ] **Step 4:** Verificação completa, `make macos` e `make cli-all`.
-- [ ] **Step 5:** Revisão final do branch por um único subagente (`code-reviewer.md`), corrigir os achados e rodar de novo a verificação completa.
-- [ ] **Step 6:** Perguntar ao usuário sobre reinstalar em `/Applications` e abrir o PR. O PR diz que o WhatsApp real não foi testado.
+- [x] **Step 1:** Criar um app descartável em sandbox, com vídeos e fotos falsos no container, parte com `touch -t` de um ano atrás. O `ctime` não pode ser recuado, então o corte por idade só é provado nos testes da Task 3; aqui se prova que ele não apaga nada recente.
+- [x] **Step 2:** Com a CLI compilada, `--dry-run` e depois `video@90`: nada sai, nem os com data antiga. Em seguida `video`: conferir com listagem antes e depois que só os vídeos saíram e que a Lixeira não mudou. Repetir com `use_trash` ligado em um `HOME` temporário, sem mexer no ajuste do usuário.
+- [x] **Step 3:** Desinstalar o app descartável e conferir que nada dele ficou.
+- [x] **Step 4:** Verificação completa, `make macos` e `make cli-all`.
+- [x] **Step 5:** Revisão final do branch por um único subagente (`code-reviewer.md`), corrigir os achados e rodar de novo a verificação completa.
+- [x] **Step 6:** Perguntar ao usuário sobre reinstalar em `/Applications` e abrir o PR. O PR diz que o WhatsApp real não foi testado.

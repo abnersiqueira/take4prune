@@ -72,6 +72,9 @@ func RemoveData(r Roots, cfg model.Settings, sys System, view DataView, picks []
 			d.removeMedia(row, picks[i].OlderThan, &out)
 		} else {
 			d.removeWhole(row, &out)
+			if kind := mediaKind(row.Path); row.Kind == RowFile && kind != "" { // the history does not name media
+				out.Name, out.Path = app.Name+" · "+mediaName(cfg, kind), ""
+			}
 		}
 		out.Success = out.Error == ""
 		res.Outcomes = append(res.Outcomes, out)
@@ -123,7 +126,7 @@ func (d dataRemover) removeWhole(row DataRow, out *model.CleanItemOutcome) {
 		return
 	}
 	paths := []string{row.Path}
-	if hasExt(row.Path, databaseExtensions) {
+	if row.Kind == RowFile {
 		for _, suffix := range databaseCompanions {
 			paths = append(paths, row.Path+suffix)
 		}
@@ -172,7 +175,7 @@ func (d dataRemover) removeMedia(row DataRow, days int, out *model.CleanItemOutc
 				return nil
 			}
 			if e.IsDir() {
-				if isPackage(path) {
+				if path != folder && isProgram(filepath.Base(path)) {
 					return fs.SkipDir
 				}
 				return nil

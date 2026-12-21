@@ -272,3 +272,40 @@ func TestDataDryRunChangesNothing(t *testing.T) {
 		t.Fatalf("err=%v res=%+v", err, res)
 	}
 }
+
+// inspected is an app with these files, as the user sees it now.
+func inspected(t *testing.T, files map[string]int) chat {
+	t.Helper()
+	r, app := dataOf(t, files)
+	c := chat{r: r, app: app, now: time.Now().Add(time.Second)}
+	c.look(t)
+	return c
+}
+
+func TestPhotosOfAProgramStay(t *testing.T) {
+	c := inspected(t, map[string]int{
+		group + "Default/Media/v.mp4": 9000, group + "Default/Media/f.jpg": 300, group + "Default/Extensions/e/icon.png": 300,
+	})
+	out := c.remove(t, direct, newFakeMac(t), Pick{ID: c.id(t, RowPhoto)})
+	if out.Files != 1 || exists(c.path("Default/Media/f.jpg")) || !exists(c.path("Default/Extensions/e/icon.png")) {
+		t.Errorf("%+v", out)
+	}
+}
+
+func TestDatabaseWithoutAKnownExtensionLeavesWhole(t *testing.T) {
+	c := inspected(t, map[string]int{group + "db_sqlite": 300, group + "db_sqlite-wal": 2000, group + "db_sqlite-extra": 10})
+	out := c.remove(t, direct, newFakeMac(t), Pick{ID: c.id(t, RowFile)})
+	if out.ReclaimedBytes != 2300 || exists(c.path("db_sqlite")) || exists(c.path("db_sqlite-wal")) || !exists(c.path("db_sqlite-extra")) {
+		t.Errorf("%+v", out)
+	}
+}
+
+// The result goes into the history, which must not say which videos the user had.
+func TestBigMediaFileLeavesNoNameBehind(t *testing.T) {
+	c := inspected(t, map[string]int{group + "A/private name.mp4": 2000, group + "A/x.bin": 1500})
+	i := slices.IndexFunc(c.view.Rows, func(r DataRow) bool { return strings.Contains(r.Name, "private") })
+	out := c.remove(t, direct, newFakeMac(t), Pick{ID: c.view.Rows[i].ID})
+	if !out.Success || out.Name != "Orca · Videos" || out.Path != "" || exists(c.path("A/private name.mp4")) {
+		t.Errorf("%+v", out)
+	}
+}

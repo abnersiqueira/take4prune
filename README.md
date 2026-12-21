@@ -39,7 +39,7 @@ Shows what an app's data is made of and deletes the parts you choose. Nothing is
 - **Media:** videos, photos, audio and documents, for example from chat apps, with an optional age limit (30, 90 or 365 days). A file's age counts from when it arrived or last changed on this Mac. Only folders made mostly of media count, so the images of a program are never touched.
 - **Big folders and files:** anything of 100 MB or more, such as Chrome's AI model, a virtual disk or a database. Databases, virtual disks and git repositories carry a warning.
 - **Other** is the rest: small pieces and settings. It cannot be deleted here.
-- Whatever arrives after the screen was shown stays. An app may not be able to download deleted media again.
+- Media that arrives after the screen was shown stays. Folders are deleted whole. An app may not be able to download deleted media again.
 
 ### Uninstall
 

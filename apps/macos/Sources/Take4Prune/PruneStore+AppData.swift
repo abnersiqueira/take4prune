@@ -47,25 +47,26 @@ extension PruneStore {
 
     func removeSelectedData() async {
         let rows = selectedData
-        guard let app = openedApp, !rows.isEmpty, !isCleaning else { return }
+        guard let app = openedApp, let data = appData, !rows.isEmpty, !isCleaning else { return }
         let ids = rows.map { $0.isMedia && dataAge > 0 ? "\($0.id)@\(dataAge)" : $0.id }.joined(separator: ",")
         isCleaning = true
         lastError = nil
         lastBannerMessage = nil
-        defer { isCleaning = false }
 
         guard await quit(app) else {
+            isCleaning = false
             lastError = l10n.appStillOpen(app.name)
             return
         }
         do {
-            let result = try decoder.decode(CleanResult.self, from: try await runEngine(arguments: ["data", "--ids", ids, "--json"]))
+            let result = try decoder.decode(CleanResult.self, from: try await runEngine(arguments: ["data", "--ids", ids, "--seen", data.takenAt, "--json"]))
             show(result, note: nil)
         } catch {
             lastError = error.localizedDescription
         }
         await loadAppData()
+        isCleaning = false // the full scan below takes a while and must not hold the screen
         await loadApps()
-        await refreshAfterClean()
+        await refreshAfterClean(keepingError: true)
     }
 }

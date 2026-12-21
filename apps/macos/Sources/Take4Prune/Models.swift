@@ -361,10 +361,13 @@ struct DataRow: Identifiable, Codable, Hashable {
 struct AppDataReport: Codable {
     let rows: [DataRow]
     let otherBytes: Int64
+    /// Sent back as it came, so the engine knows which rows were on screen.
+    let takenAt: String
 
     enum CodingKeys: String, CodingKey {
         case rows
         case otherBytes = "other_bytes"
+        case takenAt = "taken_at"
     }
 }
 

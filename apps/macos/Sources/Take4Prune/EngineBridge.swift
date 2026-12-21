@@ -161,17 +161,17 @@ final class PruneStore: ObservableObject {
     }
 
     /// Runs before a clean publishes its result, because `scan()` clears the messages on screen.
-    func refreshAfterClean() async {
+    func refreshAfterClean(keepingError: Bool = false) async {
         await loadHistory()
         // A scan that started before the clean ended would leave old numbers on screen.
         while isScanning { try? await Task.sleep(for: .milliseconds(200)) }
-        await scan()
+        await scan(keepingError: keepingError)
     }
 
-    func scan() async {
+    func scan(keepingError: Bool = false) async {
         guard !isScanning else { return }
         isScanning = true
-        lastError = nil
+        if !keepingError { lastError = nil }
         trashFailure = nil
         defer { isScanning = false }
 
