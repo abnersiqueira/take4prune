@@ -2,6 +2,27 @@
 
 Data: 2026-12-21 · Tamanho: projeto · Plataforma: macOS
 
+## Mudança de 2026-12-21: apagar direto por padrão
+
+Depois de usar a primeira versão, o usuário pediu que o Take4Prune **inteiro** apague direto, com
+a Lixeira como opção nos Ajustes (`use_trash`, desligada). O resto deste documento descreve o
+modo Lixeira; no padrão, muda o seguinte:
+
+- **O que vale para tudo:** itens de revisão, worktrees e apps são apagados na hora, sem volta. A
+  confirmação diz isso. "Limpar o seguro" e a limpeza diária não mudam.
+- **Worktrees:** o `.patch` continua obrigatório antes de remover alterações, e agora é gravado
+  em disco (`fsync`) antes de apagar. Arquivos ignorados pelo git, como `.env`, não entram nele,
+  e a tela avisa. Os metadados do worktree ficam no repositório: guardam os commits de um
+  `HEAD` solto.
+- **Apps do root:** o macOS pede a senha e o `.app` é apagado como administrador. Isso só vale para
+  o próprio app, já validado, nunca para dados ou serviços de `/Library`. O comando recebe o
+  caminho como argumento, entra na pasta e confere onde está antes de apagar, para que uma
+  pasta trocada por link durante o pedido de senha não desvie a remoção.
+- **Senha cancelada:** o motor descobre se precisa da senha antes de apagar qualquer coisa, então o app
+  fica inteiro e os dados também.
+- **Espaço:** conta como liberado na hora. Falha parcial soma só o que saiu.
+- **Containers:** exigem Acesso Total ao Disco, como antes.
+
 ## Intenção
 
 O Take4Prune limpa os caches dos apps, mas não vê os dados que eles guardam em

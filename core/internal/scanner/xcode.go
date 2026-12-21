@@ -72,7 +72,7 @@ func ScanXcode(cfg model.Settings) model.CategoryReport {
 			safety:     model.SafetyReview,
 			action:     model.ActionTrashPath,
 			reason:     "App Store / distribution archives containing dSYM crash symbols.",
-			recreation: "Stays in Trash until emptied; without them old crashes cannot be symbolicated.",
+			recreation: "Without them old crashes cannot be symbolicated.",
 		},
 	}
 

@@ -14,13 +14,14 @@
 
 - Nenhuma dependência nova, em Go ou Swift. `make cli-all` continua compilando para macOS, Linux e Windows.
 - Fora do macOS, os três comandos novos saem com código 1 e a mensagem `only available on macOS`.
+- **Substituído depois da execução:** o padrão passou a apagar direto, e a Lixeira virou opção (ver "Mudança de 2026-12-21" no desenho).
 - Tudo vai para a Lixeira. Nada é apagado em definitivo. Em pasta que o usuário não pode gravar, o Finder apaga em definitivo: nunca chamá-lo ali.
 - Serviços de `/Library` e `MatchInfo` são só informativos: nunca marcados, nunca movidos.
 - Nada desta função entra em `RunFullScan`, `last_scan.json`, "Limpar o seguro", limpeza diária ou totais.
 - Textos visíveis em português e inglês: `cfg.Tr(pt, en)` no Go e `L10n` no Swift.
 - Testes usam pastas temporárias e um movedor falso. Nenhum teste toca em `/Applications`, `~/Library` ou na Lixeira reais.
 - Os testes que usam `plutil` ou `codesign` começam com `if runtime.GOOS != "darwin" { t.Skip() }`.
-- Commits em português, com a linha `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commits em português, só com a autoria do usuário.
 
 **Comandos de verificação**
 

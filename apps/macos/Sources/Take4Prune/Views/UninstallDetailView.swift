@@ -40,16 +40,16 @@ struct UninstallDetailView: View {
             actionBar
         }
         .confirmationDialog(
-            l10n.confirmUninstallTitle(selected.count),
+            l10n.confirmUninstallTitle(selected.count, useTrash: store.useTrash),
             isPresented: $showingConfirm,
             titleVisibility: .visible
         ) {
-            Button("\(l10n.moveToTrash) (\(Formatters.bytes(selectedBytes)))", role: .destructive) {
+            Button("\(store.useTrash ? l10n.moveToTrash : l10n.delete) (\(Formatters.bytes(selectedBytes)))", role: .destructive) {
                 Task { await store.uninstallSelected() }
             }
             Button(l10n.cancel, role: .cancel) {}
         } message: {
-            Text(l10n.confirmUninstallMsg(app: plan.app?.name, needsPassword: selected.contains { $0.needsPassword == true }))
+            Text(l10n.confirmUninstallMsg(app: plan.app?.name, needsPassword: selected.contains { $0.needsPassword == true }, useTrash: store.useTrash))
         }
     }
 
@@ -142,7 +142,9 @@ struct UninstallDetailView: View {
             }
             Spacer()
             PrimaryActionButton(
-                title: store.isCleaning ? l10n.movingToTrash : l10n.moveToTrash,
+                title: store.useTrash
+                    ? (store.isCleaning ? l10n.movingToTrash : l10n.moveToTrash)
+                    : (store.isCleaning ? l10n.deleting : l10n.delete),
                 isLoading: store.isCleaning,
                 isDisabled: selected.isEmpty
             ) {

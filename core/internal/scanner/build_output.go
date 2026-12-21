@@ -141,8 +141,8 @@ func reviewUserFiles(cfg model.Settings, items []model.CleanupItem) {
 			it.Action = model.ActionTrashPath
 			it.Reason = why
 			it.Recreation = cfg.Tr(
-				"Pode ter arquivos seus: "+why+". Vai para a Lixeira.",
-				"It may hold your own files: "+why+". It goes to the Trash.")
+				"Pode ter arquivos seus: "+why+".",
+				"It may hold your own files: "+why+".")
 		}
 	}
 }

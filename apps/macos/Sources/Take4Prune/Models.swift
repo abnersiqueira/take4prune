@@ -341,6 +341,7 @@ struct AppSettings: Codable, Equatable {
     var menuBarDisplay: String
     var patchBackupDir: String
     var excludePaths: [String]
+    var useTrash: Bool
 
     enum CodingKeys: String, CodingKey {
         case scanRoots = "scan_roots"
@@ -358,6 +359,7 @@ struct AppSettings: Codable, Equatable {
         case menuBarDisplay = "menu_bar_display"
         case patchBackupDir = "patch_backup_dir"
         case excludePaths = "exclude_paths"
+        case useTrash = "use_trash"
     }
 
     init(from decoder: Decoder) throws {
@@ -377,5 +379,6 @@ struct AppSettings: Codable, Equatable {
         menuBarDisplay = try c.decodeIfPresent(String.self, forKey: .menuBarDisplay) ?? "safe"
         patchBackupDir = try c.decodeIfPresent(String.self, forKey: .patchBackupDir) ?? ""
         excludePaths = try c.decodeIfPresent([String].self, forKey: .excludePaths) ?? []
+        useTrash = try c.decodeIfPresent(Bool.self, forKey: .useTrash) ?? false
     }
 }

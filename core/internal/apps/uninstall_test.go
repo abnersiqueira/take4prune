@@ -45,6 +45,13 @@ func (f *fakeMac) system() System {
 			dest := filepath.Join(f.trash, base)
 			return dest, os.Rename(path, dest)
 		},
+		EraseAsAdmin: func(path string) error {
+			f.calls = append(f.calls, "admin "+filepath.Base(path))
+			if f.cancel != "" {
+				return errors.New("cancelled")
+			}
+			return errors.Join(os.Chmod(path, 0o755), os.RemoveAll(path))
+		},
 	}
 }
 
@@ -116,6 +123,96 @@ func TestUninstallCountsTrashedNotReclaimed(t *testing.T) {
 	}
 	if out.TrashedTo != filepath.Join(mac.trash, "Orca.app") || out.Action != "uninstall" || !out.Success {
 		t.Fatalf("outcome: %+v", out)
+	}
+}
+
+func TestDirectUninstallFreesTheSpaceAtOnce(t *testing.T) {
+	o, mac := newOrca(t), newFakeMac(t)
+
+	res, pending, err := Uninstall(o.r, direct, mac.system(), o.plan, nil, ids(o.plan.Items), false)
+
+	if err != nil || len(pending) != 0 || res.CleanedCount != 3 || exists(o.app) || exists(o.data) || exists(o.pref) {
+		t.Fatalf("err=%v pending=%v res=%+v", err, pending, res)
+	}
+	if len(mac.calls) != 0 {
+		t.Fatalf("neither Finder nor the password is needed: %v", mac.calls)
+	}
+	if out := res.Outcomes[0]; res.ReclaimedBytes < 1500 || out.ReclaimedBytes < 1000 || out.TrashedBytes != 0 || out.TrashedTo != "" {
+		t.Fatalf("res=%+v", res)
+	}
+}
+
+// Part of the app belongs to someone else: root deletes all of it or, without the password, none of it.
+func TestDirectUninstallAsksForThePasswordBeforeDeletingAnything(t *testing.T) {
+	for _, cancel := range []string{"", "yes"} {
+		o, mac := newOrca(t), newFakeMac(t)
+		mac.cancel = cancel
+		if err := os.Chmod(o.app, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(o.app, 0o755) })
+
+		res, _, err := Uninstall(o.r, direct, mac.system(), o.plan, nil, ids(o.plan.Items), false)
+
+		if err != nil || !slices.Equal(mac.calls, []string{"admin Orca.app"}) {
+			t.Fatalf("err=%v calls=%v", err, mac.calls)
+		}
+		if cancel == "" && (res.CleanedCount != 3 || exists(o.data)) {
+			t.Errorf("with the password: %+v", res)
+		}
+		if cancel != "" && (len(res.Outcomes) != 1 || res.ReclaimedBytes != 0 || !exists(filepath.Join(o.app, "bin")) || !exists(o.data)) {
+			t.Errorf("without the password: %+v", res)
+		}
+	}
+}
+
+func TestDirectFailureOfDataBecomesPending(t *testing.T) {
+	o, mac := newOrca(t), newFakeMac(t)
+	if err := os.Chmod(o.data, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(o.data, 0o755) })
+
+	res, pending, err := Uninstall(o.r, direct, mac.system(), o.plan, nil, ids(o.plan.Items), false)
+
+	if err != nil || len(pending) != 1 || pending[0].Path != o.data || len(mac.calls) != 0 {
+		t.Fatalf("err=%v pending=%+v calls=%v", err, pending, mac.calls)
+	}
+	if out := res.Outcomes[1]; out.Success || out.ReclaimedBytes != 0 || !strings.Contains(out.Error, "Full Disk Access") {
+		t.Fatalf("outcome: %+v", out)
+	}
+}
+
+// The script runs as root, so run its shell part here, as the user, against the paths it must refuse.
+func TestAdminScriptStaysInTheAppFolder(t *testing.T) {
+	r := newRoots(t)
+	script := strings.Replace(adminScript, " with prompt reason with administrator privileges", "", 1)
+	if script == adminScript {
+		t.Fatal("the script changed")
+	}
+	odd := addApp(t, r, `É "o" $(x) 'app'`, "com.x.odd")
+	keep := addApp(t, r, "Keep", "com.x.keep")
+	args, err := adminArgs(en, odd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args[1] = script
+	run(t, "/usr/bin/osascript", args...)
+	if exists(odd) || !exists(keep) {
+		t.Fatal("only the chosen app should be gone")
+	}
+
+	sub := filepath.Join(r.Apps[0], "Sub")
+	args, err = adminArgs(en, addBundle(t, filepath.Join(sub, "Keep.app"), "com.x.sub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args[1] = script
+	if err := errors.Join(os.Rename(sub, sub+"2"), os.Symlink(r.Apps[0], sub)); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("/usr/bin/osascript", args...).Run(); err == nil || !exists(keep) {
+		t.Fatalf("followed a folder swapped for a link: %v", err)
 	}
 }
 

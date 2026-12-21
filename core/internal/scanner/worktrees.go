@@ -138,10 +138,14 @@ func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 			safety = model.SafetyReview
 			reason = st.Review
 			recreation = cfg.Tr(
-				"Se você remover, a pasta inteira vai para a Lixeira.",
-				"If you remove it, the whole folder goes to the Trash.")
+				"A pasta inteira é removida, inclusive arquivos ignorados pelo git, como o .env.",
+				"The whole folder is removed, including files ignored by git, such as .env.")
+			if info, err := os.Lstat(filepath.Join(wt.path, ".git")); err == nil && info.IsDir() {
+				recreation += cfg.Tr(" O histórico do git está nela: envie os commits antes.", " It holds the git history: push your commits first.")
+			}
 			if st.Unverified {
 				action = model.ActionTrashPath // no git to write a patch with
+				recreation += cfg.Tr(" Sem o git, não há backup em .patch.", " Without git there is no .patch backup.")
 			} else if st.Dirty {
 				recreation += cfg.Tr(
 					" Antes, as alterações e os arquivos novos são salvos em um .patch; se isso falhar, nada é removido.",

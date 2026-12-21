@@ -228,7 +228,7 @@ func ScanDevRuntimes(cfg model.Settings) model.CategoryReport {
 				Safety:     model.SafetyReview,
 				Action:     model.ActionTrashPath,
 				Reason:     "Older Node.js runtime installed via nvm (not your active default).",
-				Recreation: "Moves to Trash; reinstall anytime with `nvm install " + e.Name() + "`.",
+				Recreation: "Reinstall anytime with `nvm install " + e.Name() + "`.",
 			})
 		}
 	}

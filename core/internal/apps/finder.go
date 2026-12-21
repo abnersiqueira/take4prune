@@ -2,7 +2,9 @@ package apps
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,8 @@ import (
 type System struct {
 	// Trash moves path to the Trash. It returns "" without an error when Finder did not move it.
 	Trash func(path string) (dest string, err error)
+	// EraseAsAdmin deletes an app for good after macOS asks for the password.
+	EraseAsAdmin func(path string) error
 	// Running reports whether the user has something open from inside the app.
 	Running func(appPath string) bool
 	// Bootout stops a LaunchAgent.
@@ -31,6 +35,18 @@ func MacSystem(cfg model.Settings) System {
 				return finderResult(cfg, out, err)
 			}
 			return trash(cfg, path, finder, platform.MoveToTrash)
+		},
+		EraseAsAdmin: func(path string) error {
+			args, err := adminArgs(cfg, path)
+			if err != nil {
+				return err
+			}
+			out, err := scanner.RunCommand(11*time.Minute, "", "/usr/bin/osascript", args...)
+			if err != nil && strings.Contains(err.Error(), "(-128)") {
+				return errors.New(cfg.Tr("Nada foi apagado: a senha foi cancelada.", "Nothing was deleted: the password was cancelled."))
+			}
+			_, err = finderResult(cfg, out, err)
+			return err
 		},
 		Running: func(appPath string) bool {
 			// Only the user's processes: a root service cannot be quit and does not stop the app from being moved.
@@ -63,6 +79,23 @@ end run`
 
 func finderArgs(path string) []string {
 	return []string{"-e", trashScript, path}
+}
+
+// The password dialog can stay open for minutes. Entering the app's folder and checking where that led,
+// instead of using the full path, keeps a folder swapped for a link meanwhile from redirecting root.
+const adminScript = `on run argv
+	set {appFolder, appName, reason} to argv
+	do shell script "cd " & quoted form of appFolder & " && [ \"$(/bin/pwd -P)\" = " & quoted form of appFolder & " ] && /bin/rm -rf -- " & quoted form of ("./" & appName) with prompt reason with administrator privileges
+end run`
+
+func adminArgs(cfg model.Settings, app string) ([]string, error) {
+	folder, err := filepath.EvalSymlinks(filepath.Dir(app))
+	if err != nil {
+		return nil, err
+	}
+	name := filepath.Base(app)
+	reason := fmt.Sprintf(cfg.Tr("O Take4Prune quer apagar o %s em definitivo.", "Take4Prune wants to permanently delete %s."), strings.TrimSuffix(name, ".app"))
+	return []string{"-e", adminScript, folder, name, reason}, nil
 }
 
 var errDenied = errors.New("Finder has no permission")

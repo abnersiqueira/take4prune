@@ -36,6 +36,7 @@ func newSandbox(t *testing.T) sandbox {
 		WorktreeAutoDays:    7,
 		IdleProjectDays:     14,
 		PatchBackupDir:      filepath.Join(home, "patches"),
+		UseTrash:            true,
 	}}
 	remote := filepath.Join(home, "remote.git")
 	s.git(home, "init", "-q", "--bare", "-b", "main", remote)
@@ -656,6 +657,39 @@ func TestOrphanWorktreeGoesToTheTrash(t *testing.T) {
 	report, _ := s.scan(wt)
 	if out := s.clean(report, false); !out.Success || !exists(filepath.Join(out.TrashedTo, "new.txt")) {
 		t.Errorf("expected the folder in the Trash: %+v", out)
+	}
+}
+
+// The default: nothing reaches the Trash, and the patch is the only backup.
+func TestWithoutTheTrashItemsAreDeletedForGood(t *testing.T) {
+	s := newSandbox(t)
+	s.cfg.UseTrash = false
+	wt := s.worktree("wt")
+	s.git(wt, "checkout", "-q", "--detach")
+	s.commit(wt, "detached")
+	sha := s.git(wt, "rev-parse", "HEAD")
+	s.write(filepath.Join(wt, "new.txt"), "only copy\n")
+	report, _ := s.scan(wt)
+	out := s.clean(report, false)
+	if !out.Success || out.TrashedTo != "" || out.PatchPath == "" || exists(wt) {
+		t.Fatalf("worktree: %+v", out)
+	}
+	s.git(s.repo, "apply", out.PatchPath)
+	if got, err := os.ReadFile(filepath.Join(s.repo, "new.txt")); err != nil || string(got) != "only copy\n" {
+		t.Errorf("the patch did not restore the new file: %q, %v", got, err)
+	}
+	s.git(s.repo, "gc", "-q", "--prune=now")
+	s.git(s.repo, "cat-file", "-e", sha)
+
+	file := filepath.Join(platform.HomeDir(), "Downloads", "video.mov")
+	s.write(file, "x")
+	item := model.CleanupItem{ID: "f", Path: file, Safety: model.SafetyReview, Action: model.ActionTrashPath}
+	out = s.clean(model.ScanReport{Categories: []model.CategoryReport{{Items: []model.CleanupItem{item}}}}, false)
+	if !out.Success || out.TrashedTo != "" || out.Action != string(model.ActionDeletePath) || exists(file) {
+		t.Errorf("file: %+v", out)
+	}
+	if left, _ := os.ReadDir(platform.TrashDir()); len(left) != 0 {
+		t.Errorf("something reached the Trash: %v", left)
 	}
 }
 

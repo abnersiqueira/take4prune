@@ -19,8 +19,8 @@ type CleanActionType string
 
 const (
 	ActionDeletePath  CleanActionType = "delete_path"  // Safe cache deletion
-	ActionTrashPath   CleanActionType = "trash_path"   // Move to OS Trash / Recycle Bin
-	ActionGitWorktree CleanActionType = "git_worktree" // Remove if still safe; otherwise save patch if dirty, then move to Trash
+	ActionTrashPath   CleanActionType = "trash_path"   // The user's own files: deleted, or moved to the Trash with UseTrash
+	ActionGitWorktree CleanActionType = "git_worktree" // Remove if still safe; otherwise save patch if dirty, then as ActionTrashPath
 	ActionCommand     CleanActionType = "command"      // Run safe CLI prune command (e.g. docker, pnpm, xcrun, tmutil)
 	ActionEmptyTrash  CleanActionType = "empty_trash"  // Permanently empty OS Trash
 	ActionGitGC       CleanActionType = "git_gc"       // Run git gc in repo
@@ -195,6 +195,7 @@ type Settings struct {
 	MenuBarDisplay      string   `json:"menu_bar_display"` // "safe", "total", "free"
 	PatchBackupDir      string   `json:"patch_backup_dir"`
 	ExcludePaths        []string `json:"exclude_paths"`
+	UseTrash            bool     `json:"use_trash"` // off: what the user picks is deleted for good
 }
 
 // Tr picks the text in the user's language. The macOS app resolves "auto" and passes it in TAKE4PRUNE_LANG.

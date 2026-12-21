@@ -22,7 +22,7 @@ var installerExts = map[string]bool{
 }
 
 // ScanInstallers detects forgotten disk images and installers (.dmg, .pkg, .iso, .msi, .deb)
-// in Downloads and Desktop older than InstallerOldDays (default 7 days). Always Review -> Trash.
+// in Downloads and Desktop older than InstallerOldDays (default 7 days). Always Review.
 func ScanInstallers(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatInstallers,
@@ -82,7 +82,7 @@ func ScanInstallers(cfg model.Settings) model.CategoryReport {
 				Safety:       model.SafetyReview,
 				Action:       model.ActionTrashPath,
 				Reason:       fmt.Sprintf("Installer package downloaded %d days ago.", daysOld),
-				Recreation:   "Moves to Trash; once the app is installed you rarely need the installer file.",
+				Recreation:   "Once the app is installed you rarely need the installer file.",
 				LastModified: &mod,
 			})
 		}

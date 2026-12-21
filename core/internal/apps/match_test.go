@@ -10,7 +10,10 @@ import (
 	"github.com/take4/take4prune/internal/model"
 )
 
-var en = model.Settings{Language: "en"}
+var (
+	en     = model.Settings{Language: "en", UseTrash: true}
+	direct = model.Settings{Language: "en"} // the default: delete for good
+)
 
 func inspect(t *testing.T, r Roots, cfg model.Settings, app string) map[string]Item {
 	t.Helper()

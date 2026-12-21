@@ -90,6 +90,9 @@ final class PruneStore: ObservableObject {
         L10n(lang: AppLang.resolve(settings?.language))
     }
 
+    /// Off by default: what the user picks is deleted for good.
+    var useTrash: Bool { settings?.useTrash ?? false }
+
     var selectedCategory: CategoryReport? {
         guard let id = selectedCategoryID, let report else { return nil }
         return report.categories.first { $0.id == id }

@@ -136,7 +136,7 @@ struct CategoryDetailView: View {
                 Spacer()
 
                 PrimaryActionButton(
-                    title: store.isCleaning ? l10n.cleaning : (selectedReviewCount > 0 ? l10n.moveToTrashClean : l10n.cleanSelected),
+                    title: store.isCleaning ? l10n.cleaning : (selectedReviewCount > 0 && store.useTrash ? l10n.moveToTrashClean : l10n.cleanSelected),
                     isLoading: store.isCleaning,
                     isDisabled: selectedIDs.isEmpty
                 ) {
@@ -171,7 +171,12 @@ struct CategoryDetailView: View {
 
     private var confirmationSummary: String {
         var parts: [String] = []
-        if selectedReviewCount > 0 {
+        if selectedReviewCount > 0 && !store.useTrash {
+            parts.append(l10n.isPT
+                ? "\(selectedReviewCount) item(ns) de revisão serão apagados em definitivo."
+                : "\(selectedReviewCount) review item(s) will be permanently deleted.")
+            parts.append(l10n.cannotBeUndone)
+        } else if selectedReviewCount > 0 {
             parts.append(l10n.isPT
                 ? "\(selectedReviewCount) item(ns) de revisão irão para a Lixeira (exceto esvaziar Lixeira, Docker ou snapshots, que são definitivos)."
                 : "\(selectedReviewCount) review item(s) go to your Trash (except emptying Trash, Docker prune, or snapshots, which are final).")

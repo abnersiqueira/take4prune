@@ -96,7 +96,7 @@ func printItems(items []apps.Item) {
 func cmdUninstall(args []string) {
 	fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
 	idsFlag := fs.String("ids", "", "Comma-separated item IDs from the last apps --app or leftovers")
-	dryRun := fs.Bool("dry-run", false, "Preview without moving anything")
+	dryRun := fs.Bool("dry-run", false, "Preview without removing anything")
 	asJSON := fs.Bool("json", false, "Output JSON")
 	_ = fs.Parse(args)
 	requireMac("uninstall")
@@ -147,9 +147,9 @@ func cmdUninstall(args []string) {
 		if !o.Success {
 			status = "ERR: " + o.Error
 		}
-		fmt.Printf("  - %-36s %10s  %s\n", o.Name, formatBytes(o.TrashedBytes), status)
+		fmt.Printf("  - %-36s %10s  %s\n", o.Name, formatBytes(o.TrashedBytes+o.ReclaimedBytes), status)
 	}
-	if !*dryRun && res.CleanedCount > 0 {
+	if cfg.UseTrash && !*dryRun && res.CleanedCount > 0 {
 		fmt.Println(cfg.Tr("Esvazie a Lixeira para liberar o espaço.", "Empty the Trash to free the space."))
 	}
 }

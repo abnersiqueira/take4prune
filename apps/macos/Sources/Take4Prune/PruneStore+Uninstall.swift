@@ -68,8 +68,12 @@ extension PruneStore {
             await loadApps()
             await refreshAfterClean()
 
-            let trashed = result.trashedBytes
-            var message = result.cleanedCount > 0 ? l10n.movedToTrash(Formatters.bytes(trashed)) : nil
+            var message: String?
+            if result.trashedBytes > 0 {
+                message = l10n.movedToTrash(Formatters.bytes(result.trashedBytes))
+            } else if result.cleanedCount > 0 || result.reclaimedBytes > 0 {
+                message = l10n.reclaimedBanner(Formatters.bytes(result.reclaimedBytes), count: result.cleanedCount)
+            }
             if let cask = app?.cask, appIsGone {
                 message = [message, l10n.caskHint(cask)].compactMap { $0 }.joined(separator: " ")
             }

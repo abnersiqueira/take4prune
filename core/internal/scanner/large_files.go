@@ -12,7 +12,7 @@ import (
 )
 
 // ScanLargeFiles locates large user files (>= LargeFileMinMB) in Downloads, Desktop, Documents, Movies.
-// Large files are ALWAYS classified as Review and moved to Trash when cleaned.
+// Large files are ALWAYS classified as Review.
 func ScanLargeFiles(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatLargeFiles,
@@ -87,7 +87,7 @@ func ScanLargeFiles(cfg model.Settings) model.CategoryReport {
 				Safety:       model.SafetyReview,
 				Action:       model.ActionTrashPath,
 				Reason:       "Large user file — always review before removing.",
-				Recreation:   "Moves to Trash so you can restore it until you empty the Trash.",
+				Recreation:   "It cannot be recreated: check that you no longer need it.",
 				LastModified: &mod,
 			})
 			return nil

@@ -117,6 +117,9 @@ struct L10n {
     var showInFinder: String { isPT ? "Mostrar no Finder" : "Show in Finder" }
     var moveToTrash: String { isPT ? "Mover para a Lixeira" : "Move to Trash" }
     var movingToTrash: String { isPT ? "Movendo…" : "Moving…" }
+    var delete: String { isPT ? "Apagar" : "Delete" }
+    var deleting: String { isPT ? "Apagando…" : "Deleting…" }
+    var cannotBeUndone: String { isPT ? "Esta ação não pode ser desfeita." : "This cannot be undone." }
     var noAccess: String { isPT ? "sem acesso" : "no access" }
     var needsAdminPassword: String { isPT ? "Pede a senha do administrador" : "Asks for the administrator password" }
     func appStillOpen(_ app: String) -> String {
@@ -131,14 +134,19 @@ struct L10n {
             ? "Instalado pelo Homebrew. Depois, rode: brew uninstall --cask \(cask)"
             : "Installed with Homebrew. Afterwards, run: brew uninstall --cask \(cask)"
     }
-    func confirmUninstallTitle(_ count: Int) -> String {
-        isPT ? "Mover \(count) item(ns) para a Lixeira?" : "Move \(count) item(s) to the Trash?"
+    func confirmUninstallTitle(_ count: Int, useTrash: Bool) -> String {
+        guard useTrash else {
+            return isPT ? "Apagar \(count) item(ns) em definitivo?" : "Permanently delete \(count) item(s)?"
+        }
+        return isPT ? "Mover \(count) item(ns) para a Lixeira?" : "Move \(count) item(s) to the Trash?"
     }
-    func confirmUninstallMsg(app: String?, needsPassword: Bool) -> String {
+    func confirmUninstallMsg(app: String?, needsPassword: Bool, useTrash: Bool) -> String {
         var parts: [String] = []
         if let app { parts.append(isPT ? "Se o \(app) estiver aberto, ele será fechado." : "If \(app) is open, it will quit.") }
         if needsPassword { parts.append(isPT ? "O macOS vai pedir a senha do administrador." : "macOS will ask for the administrator password.") }
-        parts.append(isPT ? "Você pode restaurar os itens pela Lixeira do Finder." : "You can put the items back from the Trash in Finder.")
+        parts.append(useTrash
+            ? (isPT ? "Você pode restaurar os itens pela Lixeira do Finder." : "You can put the items back from the Trash in Finder.")
+            : cannotBeUndone)
         return parts.joined(separator: " ")
     }
 
@@ -251,7 +259,13 @@ struct L10n {
     var noIgnoredItems: String { isPT ? "Nenhum item ignorado." : "No ignored items." }
 
     var safetyBackupsTitle: String { isPT ? "Segurança e permissões" : "Safety & permissions" }
-    var safetyBackupsSub: String { isPT ? "Backups .patch de worktrees e acesso ao disco do macOS." : "Dirty worktree .patch backups and macOS disk permissions." }
+    var safetyBackupsSub: String { isPT ? "Lixeira, backups .patch de worktrees e acesso ao disco do macOS." : "Trash, worktree .patch backups and macOS disk permissions." }
+    var useTrash: String { isPT ? "Mover para a Lixeira em vez de apagar" : "Move to Trash instead of deleting" }
+    var useTrashHint: String {
+        isPT
+            ? "Vale para apps desinstalados e itens que você revisa. Desligado, eles são apagados na hora, sem volta."
+            : "For uninstalled apps and items you review. When off, they are deleted at once, for good."
+    }
     var worktreePatches: String { isPT ? "Backups de worktrees" : "Worktree patch backups" }
     var openFolder: String { isPT ? "Abrir pasta" : "Open Folder" }
     var fullDiskAccess: String { isPT ? "Acesso Total ao Disco" : "Full Disk Access" }

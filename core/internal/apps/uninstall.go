@@ -3,6 +3,7 @@ package apps
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,7 +21,7 @@ var ErrStalePlan = errors.New("the list changed, open the app again")
 // exitTimeout is how long an app's processes may take to end after it quits. Tests shorten it.
 var exitTimeout = 5 * time.Second
 
-// Uninstall moves the selected items of plan and pending to the Trash, the app first.
+// Uninstall deletes the selected items of plan and pending, or moves them to the Trash with UseTrash, the app first.
 // It returns the items that are still waiting: those that failed after their app was gone.
 func Uninstall(r Roots, cfg model.Settings, sys System, plan Plan, pending []Item, ids []string, dryRun bool) (model.CleanResult, []Item, error) {
 	res := model.CleanResult{StartedAt: time.Now(), DryRun: dryRun, Outcomes: []model.CleanItemOutcome{}}
@@ -41,6 +42,7 @@ func Uninstall(r Roots, cfg model.Settings, sys System, plan Plan, pending []Ite
 	for i, it := range selected {
 		out := remove(r, cfg, sys, it, dryRun)
 		res.Outcomes = append(res.Outcomes, out)
+		res.ReclaimedBytes += out.ReclaimedBytes // partial failures also free space
 		if out.Success {
 			res.CleanedCount++
 			if !dryRun {
@@ -135,11 +137,24 @@ func remove(r Roots, cfg model.Settings, sys System, it Item, dryRun bool) model
 	}
 	size := scanner.DirSizeBounded(it.Path, sizeTimeout)
 	if dryRun {
-		out.Success, out.TrashedBytes = true, size
+		out.Success = true
+		if cfg.UseTrash {
+			out.TrashedBytes = size
+		} else {
+			out.ReclaimedBytes = size
+		}
 		return out
 	}
 	if it.Folder == launchAgents {
 		_ = sys.Bootout(it.Path) // fails when it was not loaded, which is what we want
+	}
+	if !cfg.UseTrash {
+		if err := erase(cfg, sys, it); err != nil {
+			out.Error = err.Error()
+			size -= scanner.DirSizeBounded(it.Path, sizeTimeout)
+		}
+		out.Success, out.ReclaimedBytes = out.Error == "", max(size, 0)
+		return out
 	}
 	dest, err := sys.Trash(it.Path)
 	switch {
@@ -155,12 +170,39 @@ func remove(r Roots, cfg model.Settings, sys System, it Item, dryRun bool) model
 	return out
 }
 
-// check repeats, right before moving, everything that may have changed since the plan was shown.
+// erase deletes an item for good. Only an app may need the administrator.
+func erase(cfg model.Settings, sys System, it Item) error {
+	if it.Match == MatchApp && needsAdmin(it.Path) {
+		return sys.EraseAsAdmin(it.Path)
+	}
+	err := os.RemoveAll(it.Path)
+	if errors.Is(err, fs.ErrPermission) {
+		return errors.New(cfg.Tr(
+			"O macOS não deixou apagar tudo. Libere o Acesso Total ao Disco para o Take4Prune em Ajustes > Privacidade e Segurança e tente de novo.",
+			"macOS did not allow deleting everything. Give Take4Prune Full Disk Access in Settings > Privacy & Security and try again."))
+	}
+	return err
+}
+
+// needsAdmin finds out before anything is deleted, so a cancelled password never leaves half an app.
+func needsAdmin(app string) bool {
+	if !platform.CanWrite(filepath.Dir(app)) {
+		return true
+	}
+	return filepath.WalkDir(app, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() && !platform.CanWrite(path) {
+			return fs.ErrPermission
+		}
+		return nil
+	}) != nil
+}
+
+// check repeats, right before removing, everything that may have changed since the plan was shown.
 func check(r Roots, cfg model.Settings, it Item) error {
 	if err := validate(r, it); err != nil {
 		return err
 	}
-	if !platform.CanWrite(filepath.Dir(it.Path)) {
+	if cfg.UseTrash && !platform.CanWrite(filepath.Dir(it.Path)) {
 		return errors.New(cfg.Tr("A pasta é protegida: ali o Finder apagaria em definitivo.", "The folder is protected: Finder would delete it permanently there."))
 	}
 	if it.Match == MatchApp {
