@@ -123,7 +123,7 @@ func Execute(cfg model.Settings, report model.ScanReport, req model.CleanRequest
 	res.DiskAfter = platform.GetDiskInfo()
 
 	if !req.DryRun && len(res.Outcomes) > 0 {
-		appendAuditLog(res)
+		AppendAuditLog(res)
 	}
 	return res
 }
@@ -159,6 +159,10 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 	// Git may have failed only during the scan. If it answers now, back up like any other worktree.
 	if item.CategoryID == model.CatWorktrees && item.Action == model.ActionTrashPath && !scanner.InspectWorktree(cfg, item.Path).Unverified {
 		item.Action = model.ActionGitWorktree
+	}
+	if item.Action == model.ActionTrashPath && !cfg.UseTrash {
+		item.Action = model.ActionDeletePath
+		out.Action = string(item.Action)
 	}
 
 	switch item.Action {
@@ -213,13 +217,18 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 				}
 				out.PatchPath = patchPath
 			}
-			// The repository keeps the worktree's metadata, so putting the folder back restores it.
-			dest, err := platform.MoveToTrash(item.Path)
+			// The repository keeps the worktree's metadata: it holds the commits of a detached HEAD,
+			// and putting the folder back from the Trash restores the worktree.
+			var err error
+			if cfg.UseTrash {
+				out.TrashedTo, err = platform.MoveToTrash(item.Path)
+			} else {
+				err = safeDelete(item.Path)
+			}
 			if err != nil {
 				out.Error = err.Error()
 				return out
 			}
-			out.TrashedTo = dest
 		}
 		out.Success = true
 		out.ReclaimedBytes = item.SizeBytes
@@ -323,6 +332,9 @@ func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (patchPath st
 		return "", err
 	}
 	defer func() {
+		if err == nil {
+			err = f.Sync() // it may soon be the only copy
+		}
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
@@ -332,7 +344,7 @@ func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (patchPath st
 		}
 	}()
 	fmt.Fprintf(f, "# Take4Prune Worktree Backup Patch\n# Worktree: %s\n# SavedAt:  %s\n", item.Path, time.Now().Format(time.RFC3339))
-	fmt.Fprintf(f, "# Only in the Trash, with the folder: files ignored by git and the full content behind filters such as Git LFS.\n\n")
+	fmt.Fprintf(f, "# Not saved here: files ignored by git and the full content behind filters such as Git LFS.\n\n")
 
 	// A temporary index lets `git add` include untracked files without touching the worktree's own.
 	index := patchPath + ".index"
@@ -368,7 +380,8 @@ func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (patchPath st
 	return patchPath, git(f, "diff", "--cached", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "-U3", "--src-prefix=a/", "--dst-prefix=b/")
 }
 
-func appendAuditLog(res model.CleanResult) {
+// AppendAuditLog records a run in history.jsonl.
+func AppendAuditLog(res model.CleanResult) {
 	_ = os.MkdirAll(config.ConfigDir(), 0o755)
 	f, err := os.OpenFile(config.HistoryPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {

@@ -280,3 +280,27 @@ func ProtectedCachePrefixes() []string {
 		"take4prune",
 	}
 }
+
+// OwnedByUser reports whether path belongs to the current user. Others' files need the administrator.
+func OwnedByUser(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Getuid()
+}
+
+// CanWrite reports whether the user can add and remove entries in dir.
+func CanWrite(dir string) bool {
+	const writeOK = 2
+	return syscall.Access(dir, writeOK) == nil
+}
+
+// FileUsage returns how much of the disk a file occupies. It is less than its size for virtual disks.
+func FileUsage(info os.FileInfo) int64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return min(info.Size(), st.Blocks*512)
+	}
+	return info.Size()
+}

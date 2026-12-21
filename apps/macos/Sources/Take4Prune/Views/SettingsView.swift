@@ -204,6 +204,18 @@ struct SettingsView: View {
                         // Backups & Permissions
                         settingsCard(title: l10n.safetyBackupsTitle, subtitle: l10n.safetyBackupsSub) {
                             VStack(alignment: .leading, spacing: 10) {
+                                Toggle(isOn: binding.useTrash) {
+                                    Text(l10n.useTrash)
+                                        .font(.system(size: 12))
+                                        .foregroundColor(Theme.textPrimary)
+                                    Text(l10n.useTrashHint)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Theme.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+
                                 HStack {
                                     Text(l10n.worktreePatches)
                                         .font(.system(size: 12))

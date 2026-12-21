@@ -73,8 +73,8 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 			if hasLocalHistory(fullPath) {
 				safety, action = model.SafetyReview, model.ActionTrashPath
 				recreation = cfg.Tr(
-					"Contém o Histórico Local da IDE, que pode ter a única cópia de código não salvo em commit. Vai para a Lixeira.",
-					"Contains the IDE's Local History, maybe the only copy of uncommitted code. It goes to the Trash.")
+					"Contém o Histórico Local da IDE, que pode ter a única cópia de código não salvo em commit.",
+					"Contains the IDE's Local History, maybe the only copy of uncommitted code.")
 			}
 
 			cat.Items = append(cat.Items, model.CleanupItem{

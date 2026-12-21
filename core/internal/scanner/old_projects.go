@@ -12,7 +12,7 @@ import (
 )
 
 // ScanOldProjects finds top-level project repositories untouched for >= OldProjectDays (default 90 days).
-// Always classified as Review and moved to Trash (never permanently deleted).
+// Always classified as Review.
 func ScanOldProjects(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatOldProjects,
@@ -72,7 +72,7 @@ func ScanOldProjects(cfg model.Settings) model.CategoryReport {
 				Safety:       model.SafetyReview,
 				Action:       model.ActionTrashPath,
 				Reason:       fmt.Sprintf("Project hasn't been touched for %d days.", daysOld),
-				Recreation:   "Moves to Trash until emptied; check that your work is pushed to a git remote.",
+				Recreation:   "Check that your work is pushed to a git remote: the whole folder is removed.",
 				LastModified: &t,
 			})
 		}

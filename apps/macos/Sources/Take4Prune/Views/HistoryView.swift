@@ -115,7 +115,9 @@ struct HistoryView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Theme.textPrimary)
                 Spacer()
-                Text("+\(Formatters.bytes(run.reclaimedBytes))")
+                Text(run.reclaimedBytes == 0 && run.trashedBytes > 0
+                    ? l10n.inTrash(Formatters.bytes(run.trashedBytes))
+                    : "+\(Formatters.bytes(run.reclaimedBytes))")
                     .font(.system(size: 12.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(Theme.emerald)

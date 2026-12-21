@@ -107,3 +107,28 @@ func TestComputeScanDiffDetectsGrowth(t *testing.T) {
 	}
 }
 
+
+// A virtual disk declares its full capacity but only uses what was written.
+func TestDirSizeCountsWhatFilesOccupy(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "normal"), make([]byte, 1500), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DirSize(dir); got != 1500 {
+		t.Fatalf("normal file: %d, want 1500", got)
+	}
+	disk, err := os.Create(filepath.Join(dir, "disk.img"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	if err := disk.Truncate(10 << 30); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, got := range map[string]int64{"DirSize": DirSize(dir), "DirSizeBounded": DirSizeBounded(dir, time.Minute)} {
+		if got > 10<<20 {
+			t.Errorf("%s: %d bytes for an empty virtual disk", name, got)
+		}
+	}
+}
