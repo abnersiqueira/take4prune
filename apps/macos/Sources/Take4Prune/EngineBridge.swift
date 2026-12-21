@@ -27,6 +27,12 @@ final class PruneStore: ObservableObject {
     /// What is open on screen; nil shows the list of apps.
     @Published var uninstallPlan: UninstallPlan?
     @Published var uninstallSelection: Set<String> = []
+    @Published var openedApp: InstalledApp?
+    @Published var appTab = AppTab.data
+    @Published var appData: AppDataReport?
+    @Published var dataSelection: Set<String> = []
+    /// Age limit for media, in days. 0 means any age.
+    @Published var dataAge = 0
     @Published var isLoadingApps = false
     @Published var isLoadingPlan = false
 

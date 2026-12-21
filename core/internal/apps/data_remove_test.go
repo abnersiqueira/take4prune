@@ -83,7 +83,7 @@ func TestParsePicks(t *testing.T) {
 func TestRemovesOnlyTheChosenKind(t *testing.T) {
 	c, mac := newChat(t), newFakeMac(t)
 	out := c.remove(t, direct, mac, Pick{ID: c.id(t, RowVideo)})
-	if !out.Success || out.Files != 1 || out.ReclaimedBytes != 5000 || out.Path != "" || out.Name != "Videos" || out.Action != "app_data" {
+	if !out.Success || out.Files != 1 || out.ReclaimedBytes != 5000 || out.Path != "" || out.Name != "Orca · Videos" || out.Action != "app_data" {
 		t.Errorf("%+v", out)
 	}
 	if exists(c.path(video)) || !exists(c.path(photo)) || !exists(c.path(database)) {

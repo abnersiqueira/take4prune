@@ -67,7 +67,7 @@ func RemoveData(r Roots, cfg model.Settings, sys System, view DataView, picks []
 
 	d := dataRemover{r: r, cfg: cfg, sys: sys, view: view, app: app, items: related(r, cfg, newMatcher(r, apps), app), now: now, dryRun: dryRun}
 	for i, row := range rows {
-		out := model.CleanItemOutcome{ItemID: row.ID, Name: row.Name, Path: row.Path, Action: "app_data", DryRun: dryRun}
+		out := model.CleanItemOutcome{ItemID: row.ID, Name: app.Name + " · " + row.Name, Path: row.Path, Action: "app_data", DryRun: dryRun}
 		if row.Kind.media() {
 			d.removeMedia(row, picks[i].OlderThan, &out)
 		} else {

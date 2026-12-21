@@ -17,7 +17,7 @@ struct UninstallView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            UninstallTopBar(title: l10n.uninstallTitle, l10n: l10n, isLoading: store.isLoadingApps || isBusy) {
+            UninstallTopBar(title: l10n.appsTitle, l10n: l10n, isLoading: store.isLoadingApps || isBusy) {
                 store.showingUninstall = false
             }
 
@@ -75,18 +75,25 @@ struct UninstallView: View {
 
     private func appRow(_ app: InstalledApp) -> some View {
         Button {
-            Task { await store.openUninstall(app) }
+            Task { await store.openApp(app) }
         } label: {
             HStack(spacing: 10) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
                     .resizable()
                     .frame(width: 28, height: 28)
                     .accessibilityHidden(true)
-                Text(app.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if app.byName == true {
+                        Text(l10n.includesByName)
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Theme.textSecondary)
+                    }
+                }
                 if app.needsPassword {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 10))

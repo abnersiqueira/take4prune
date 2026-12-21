@@ -16,8 +16,10 @@ struct UninstallDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            UninstallTopBar(title: plan.app?.name ?? l10n.leftoversTitle, l10n: l10n, isLoading: store.isCleaning) {
-                store.uninstallPlan = nil
+            if plan.app == nil { // an app already has the bar of AppDetailView
+                UninstallTopBar(title: l10n.leftoversTitle, l10n: l10n, isLoading: store.isCleaning) {
+                    store.uninstallPlan = nil
+                }
             }
 
             ScrollView(.vertical, showsIndicators: false) {
