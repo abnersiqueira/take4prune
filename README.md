@@ -65,6 +65,12 @@ make cli-all
 ./build/take4prune clean --safe --dry-run
 ./build/take4prune clean --safe
 ./build/take4prune status
+
+# macOS: uninstall apps. The IDs come from the last `apps --app` or `leftovers`.
+./build/take4prune apps
+./build/take4prune apps --app "/Applications/Some App.app"
+./build/take4prune leftovers
+./build/take4prune uninstall --ids <id1,id2> --dry-run
 ```
 
 ### Tests
