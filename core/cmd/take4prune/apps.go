@@ -149,7 +149,7 @@ func cmdUninstall(args []string) {
 		}
 		fmt.Printf("  - %-36s %10s  %s\n", o.Name, formatBytes(o.TrashedBytes), status)
 	}
-	if !*dryRun {
+	if !*dryRun && res.CleanedCount > 0 {
 		fmt.Println(cfg.Tr("Esvazie a Lixeira para liberar o espaço.", "Empty the Trash to free the space."))
 	}
 }

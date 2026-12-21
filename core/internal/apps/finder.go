@@ -73,11 +73,9 @@ func finderResult(cfg model.Settings, out string, err error) (string, error) {
 			"Libere o Take4Prune em Ajustes > Privacidade e Segurança > Automação > Finder.",
 			"Allow Take4Prune in Settings > Privacy & Security > Automation > Finder."))
 	}
-	var lines []string
-	for line := range strings.Lines(msg) {
-		if !strings.Contains(line, "sandbox_extension_issue_file") { // harmless noise
-			lines = append(lines, strings.TrimSpace(line))
-		}
+	// The rest is noise for the user: exit status, script position and sandbox warnings.
+	if _, reason, ok := strings.Cut(msg, "execution error: "); ok {
+		msg = reason
 	}
-	return "", errors.New(strings.Join(lines, " "))
+	return "", errors.New(strings.TrimSpace(msg))
 }

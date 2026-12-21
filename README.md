@@ -28,6 +28,16 @@
 | 15 | **Local AI models** | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
 | 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. Emptied only on request (**Empty Trash** on the macOS main screen), permanently. |
 
+## Uninstall apps (macOS)
+
+**Uninstall apps**, on the main screen, lists the apps in `/Applications` and `~/Applications` with their data in `~/Library`.
+
+- **Preselected:** the app and what is named after an identifier it declares. What only matches the app's name, or contains a git repository, is listed but left for you to check.
+- **Never removed:** `~/<app>` and `~/.<app>` folders, which often hold code, and services in `/Library`, which Finder would delete permanently. They are only shown.
+- **Always to the Trash:** Finder moves everything, so **Put Back** works and macOS asks for the password when an app belongs to the administrator. The app goes first: if it stays, so does its data. Whatever fails afterwards is kept under **Pending**.
+- **Leftovers from removed apps** are a guess, so nothing is preselected.
+- None of this is part of `Clean what's safe` or the daily auto-clean.
+
 ## v0.2.0 Highlights
 - **Launch at Login** (`SMAppService.mainApp`) + **Daily Safe Auto-Clean** (`LaunchAgent` + background timer)
 - **Native Low-Disk Alerts** (`UNUserNotificationCenter` + menu bar warning indicator when free space drops below threshold)

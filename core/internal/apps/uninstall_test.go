@@ -391,7 +391,10 @@ func TestFinderResult(t *testing.T) {
 	if _, err := finderResult(en, "", errors.New("exit status 1: execution error: (-1743)")); err == nil || !strings.Contains(err.Error(), "Automation") {
 		t.Errorf("not allowed: %v", err)
 	}
-	if _, err := finderResult(en, "", errors.New("exit status 1: "+noise+"execution error: disk full (-34)")); err == nil || strings.Contains(err.Error(), "sandbox") || !strings.Contains(err.Error(), "disk full") {
+	if _, err := finderResult(en, "", errors.New("exit status 1: "+noise+"85:132: execution error: The file is locked. (-45)")); err == nil || err.Error() != "The file is locked. (-45)" {
 		t.Errorf("other: %v", err)
+	}
+	if _, err := finderResult(en, "", errors.New("signal: killed: ")); err == nil || err.Error() != "signal: killed:" {
+		t.Errorf("without an AppleScript error: %v", err)
 	}
 }
