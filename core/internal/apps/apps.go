@@ -34,7 +34,8 @@ type App struct {
 	Name          string `json:"name"`
 	Path          string `json:"path"`
 	BundleID      string `json:"bundle_id"`
-	SizeBytes     int64  `json:"size_bytes"` // the app plus what is named after its identifiers
+	SizeBytes     int64  `json:"size_bytes"`        // the app plus its data, guesses included
+	ByName        bool   `json:"by_name,omitempty"` // SizeBytes includes data that only matches the app's name
 	NeedsPassword bool   `json:"needs_password"`
 	Cask          string `json:"cask,omitempty"`
 

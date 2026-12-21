@@ -165,14 +165,30 @@ func List(r Roots, cfg model.Settings) []App {
 	m := newMatcher(r, apps)
 	parallel(len(apps), func(i int) {
 		apps[i].SizeBytes = scanner.DirSizeBounded(apps[i].Path, sizeTimeout)
-		for _, e := range m.entries {
-			if m.match(apps[i], e) == MatchExact && !ignored(cfg, e.path) {
-				apps[i].SizeBytes += scanner.DirSizeBounded(e.path, sizeTimeout)
-			}
+		for _, it := range related(r, cfg, m, apps[i]) {
+			apps[i].SizeBytes += scanner.DirSizeBounded(it.Path, sizeTimeout)
+			apps[i].ByName = apps[i].ByName || it.Match == MatchName
 		}
 	})
 	slices.SortStableFunc(apps, func(a, b App) int { return cmp.Compare(b.SizeBytes, a.SizeBytes) })
 	return apps
+}
+
+// related finds the app's data in the user's Library, leaving out what the user ignores.
+func related(r Roots, cfg model.Settings, m matcher, app App) []Item {
+	var items []Item
+	for _, e := range m.entries {
+		if match := m.match(app, e); match != "" {
+			items = append(items, Item{Path: e.path, Folder: e.folder, Match: match})
+		}
+	}
+	for _, v := range vendorFolders(r, app) {
+		// Already counted when the vendor's whole folder matches too.
+		if !slices.ContainsFunc(items, func(it Item) bool { return strings.HasPrefix(v.Path, it.Path+"/") }) {
+			items = append(items, v)
+		}
+	}
+	return slices.DeleteFunc(items, func(it Item) bool { return ignored(cfg, it.Path) })
 }
 
 // Inspect lists everything related to one app.
@@ -185,13 +201,7 @@ func Inspect(r Roots, cfg model.Settings, appPath string) (Plan, error) {
 	app := apps[i]
 	m := newMatcher(r, apps)
 
-	items := []Item{{Path: app.Path, Match: MatchApp}}
-	for _, e := range m.entries {
-		if match := m.match(app, e); match != "" {
-			items = append(items, Item{Path: e.path, Folder: e.folder, Match: match})
-		}
-	}
-	items = append(items, vendorFolders(r, app)...)
+	items := append([]Item{{Path: app.Path, Match: MatchApp}}, related(r, cfg, m, app)...)
 	items = append(items, services(r, app)...)
 	items = append(items, homeFolders(r, app)...)
 	items = slices.DeleteFunc(items, func(it Item) bool { return it.Match != MatchApp && ignored(cfg, it.Path) })
@@ -202,8 +212,9 @@ func Inspect(r Roots, cfg model.Settings, appPath string) (Plan, error) {
 		return cmp.Or(cmp.Compare(slices.Index(order, a.Match), slices.Index(order, b.Match)), cmp.Compare(b.SizeBytes, a.SizeBytes))
 	})
 	for _, it := range items {
-		if it.Match == MatchApp || it.Match == MatchExact {
+		if it.Match == MatchApp || it.Match == MatchExact || it.Match == MatchName {
 			app.SizeBytes += it.SizeBytes
+			app.ByName = app.ByName || it.Match == MatchName
 		}
 	}
 	return Plan{App: &app, Items: items}, nil
