@@ -14,7 +14,8 @@
 
 - Nenhuma dependência nova, em Go ou Swift. `make cli-all` continua compilando para macOS, Linux e Windows.
 - Fora do macOS, os três comandos novos saem com código 1 e a mensagem `only available on macOS`.
-- Tudo vai para a Lixeira. Nada é apagado em definitivo.
+- Tudo vai para a Lixeira. Nada é apagado em definitivo. Em pasta que o usuário não pode gravar, o Finder apaga em definitivo: nunca chamá-lo ali.
+- Serviços de `/Library` e `MatchInfo` são só informativos: nunca marcados, nunca movidos.
 - Nada desta função entra em `RunFullScan`, `last_scan.json`, "Limpar o seguro", limpeza diária ou totais.
 - Textos visíveis em português e inglês: `cfg.Tr(pt, en)` no Go e `L10n` no Swift.
 - Testes usam pastas temporárias e um movedor falso. Nenhum teste toca em `/Applications`, `~/Library` ou na Lixeira reais.
@@ -51,7 +52,7 @@ r=0; for p in $a $b $c; do wait $p || r=1; done; exit $r
 | `core/internal/apps/uninstall.go` | Validação, ordem de remoção e pendências |
 | `core/internal/apps/finder.go` | Chamadas ao macOS: Finder, `ps`, `launchctl` |
 | `core/internal/apps/*_test.go` | Testes, com `helpers_test.go` para montar apps falsos |
-| `core/internal/platform/platform_*.go` | `OwnedByUser` |
+| `core/internal/platform/platform_*.go` | `OwnedByUser`, `CanWrite` |
 | `core/internal/model/types.go`, `cleaner/cleaner.go` | `TrashedBytes` e registro no histórico |
 | `core/cmd/take4prune/apps.go` | Comandos `apps`, `leftovers` e `uninstall` |
 | `apps/macos/.../PruneStore+Uninstall.swift` | Chamadas ao motor e fechamento do app |
@@ -69,7 +70,7 @@ Só roda com o usuário presente. Não gera código. Dona: sessão principal.
 **Interfaces:**
 - Produces: o script abaixo confirmado, os códigos de erro reais e a decisão de seguir com a rota principal ou com o plano B.
 
-- [ ] **Step 1: Salvar o script na pasta temporária da sessão, como `trash.applescript`**
+- [x] **Step 1: Salvar o script na pasta temporária da sessão, como `trash.applescript`**
 
 ```applescript
 on run argv
@@ -80,24 +81,24 @@ on run argv
 end run
 ```
 
-- [ ] **Step 2: Testar com um arquivo descartável chamado `teste "é" (1).txt`**
+- [x] **Step 2: Testar com um arquivo descartável chamado `teste "é" (1).txt`**
 
 Run: `osascript trash.applescript "<caminho>"`
 Expected: imprime um caminho dentro de `~/.Trash`. O macOS pode pedir permissão para controlar o Finder.
 
-- [ ] **Step 3: Avisar o usuário e testar com o Urban VPN Desktop, primeiro cancelando a senha**
+- [x] **Step 3: Avisar o usuário e testar com o Urban VPN Desktop, primeiro cancelando a senha**
 
 Antes, confirmar com `ps` que ele está fechado. Expected: erro no `osascript`, app no lugar. Anotar o código (esperado: `-128`).
 
-- [ ] **Step 4: Repetir digitando a senha, depois usar "Colocar de Volta" no Finder**
+- [x] **Step 4: Repetir digitando a senha, depois usar "Colocar de Volta" no Finder**
 
 Expected: o app sai de `/Applications`, vai para `~/.Trash` e volta ao lugar. Perguntar ao usuário se ele quer o app restaurado ou na Lixeira.
 
-- [ ] **Step 5: Testar um serviço falso em `/Library`**
+- [x] **Step 5: Testar um serviço falso em `/Library`**
 
 O usuário roda `sudo touch /Library/LaunchDaemons/com.take4.prune.teste.plist`. Mover pelo mesmo script. Expected: pede senha e move para a Lixeira.
 
-- [ ] **Step 6: Registrar o resultado no desenho e commitar**
+- [x] **Step 6: Registrar o resultado no desenho e commitar**
 
 Se os passos 3 a 5 falharem, parar e avisar o usuário. O plano B do desenho muda duas coisas: `Item.NeedsPassword` passa a impedir a seleção (Tarefas 4 e 7), e `System.Trash` usa `platform.MoveToTrash`.
 
@@ -149,6 +150,7 @@ func Discover(r Roots) []App // sem tamanhos; ordem por nome
 func itemID(path string) string // "app_" + 16 hex de sha256(path)
 // platform:
 func OwnedByUser(path string) bool // Windows: true
+func CanWrite(dir string) bool     // access(2) com W_OK; Windows: true
 ```
 
 `DefaultRoots`: `Apps` = `/Applications`, `~/Applications`; `SystemApps` = `/System/Applications`, `/System/Applications/Utilities`, `/System/Library/CoreServices`; `SysLibrary` = `/Library`; `Caskroom` = `/opt/homebrew/Caskroom`, ou `/usr/local/Caskroom` se o primeiro não existir.
@@ -214,8 +216,8 @@ Regras fixas:
 - Formato de identificador: `^[a-z][a-z0-9-]*(\.[a-z0-9_-]+){2,}$`, em minúsculas.
 - Comparação por nome: minúsculas, só letras e números, com 3 caracteres ou mais.
 - O que é exato de outro app instalado nunca é oferecido por nome.
-- Ordem dos itens: app, exatos, por nome, serviços, informativos. Dentro de cada grupo, do maior para o menor.
-- Avisos (pt / en): por nome, `Associado só pelo nome. Confira antes.` / `Matched by name only. Check it first.`; git, `Contém repositório git.` / `Contains a git repository.`; git sem terminar, `Não deu para conferir se há repositório git.` / `Could not check for git repositories.`; serviço, `Serviço do sistema. Só para de rodar ao reiniciar o Mac.` / `System service. It stops only after a restart.`; sobra de fornecedor instalado, `Pode ser compartilhado com o <app>.` / `May be shared with <app>.`
+- Ordem dos itens: app, exatos, por nome, serviços, informativos (os dois últimos só para mostrar). Dentro de cada grupo, do maior para o menor.
+- Avisos (pt / en): por nome, `Associado só pelo nome. Confira antes.` / `Matched by name only. Check it first.`; git, `Contém repositório git.` / `Contains a git repository.`; git sem terminar, `Não deu para conferir se há repositório git.` / `Could not check for git repositories.`; serviço, `Serviço do sistema. Remova pelo Finder, que apaga em definitivo.` / `System service. Remove it in Finder, which deletes it permanently.`; sobra de fornecedor instalado, `Pode ser compartilhado com o <app>.` / `May be shared with <app>.`
 
 - [ ] **Step 1: Escrever os testes que falham**
 
@@ -238,7 +240,7 @@ func TestInspectMatchesAgentByProgram(t *testing.T)
 // LaunchAgents/qualquer.plist com ProgramArguments.0 dentro do .app: exact true; com /usr/bin/x: ausente
 func TestInspectFindsServices(t *testing.T)
 // SysLibrary/LaunchDaemons/a.plist com Program no .app, e PrivilegedHelperTools/com.x.h declarado:
-// service false, com aviso. Um terceiro, de outro app: ausente
+// MatchService, Selected false, com aviso. Um terceiro, de outro app: ausente
 func TestInspectNeverSelectsGitRepositories(t *testing.T)
 // Application Support/com.x.orca/ws/.git: Selected false e Warning do git
 func TestInspectHomeFoldersAreInfoOnly(t *testing.T) // ~/orca e ~/.orca: MatchInfo, Selected false
@@ -307,8 +309,12 @@ func validate(r Roots, it Item) error
 O movedor falso usa `os.Rename` para uma pasta temporária e anota a ordem dos caminhos.
 
 ```go
-func TestUninstallMovesAppThenDataThenServices(t *testing.T)
-// ordem anotada: .app, Application Support/..., LaunchDaemons/...; Success em todos
+func TestUninstallMovesAppBeforeData(t *testing.T)
+// ordem anotada: .app, Application Support/...; Success nos dois
+func TestMoveWithoutTrashPathIsFailure(t *testing.T)
+// Trash devolve "" e nil, com o item ainda no lugar (senha cancelada): Success false
+func TestReadOnlyParentIsRefused(t *testing.T)
+// pasta-mãe com chmod 555: erro, e Trash nunca é chamado
 func TestUninstallCountsTrashedNotReclaimed(t *testing.T)
 // app de 1000 bytes: res.ReclaimedBytes == 0, Outcomes[0].TrashedBytes >= 1000, TrashedTo != ""
 func TestAppFailureKeepsData(t *testing.T)
@@ -328,7 +334,7 @@ func TestAgentIsUnloadedBeforeMoving(t *testing.T) // Bootout chamado antes do T
 func TestDryRunMovesNothing(t *testing.T)
 func TestValidateRefusesPathsOutsideTheRules(t *testing.T)
 // recusa: Apps[0]; Apps[0]/x.txt; Library; Library/Application Support; Library/Mail/x;
-//   Library/Caches/a/b; Home/orca com MatchInfo; SysLibrary/Fonts/x; link simbólico;
+//   Library/Caches/a/b; Home/orca com MatchInfo; SysLibrary/LaunchDaemons/x.plist com MatchService; link simbólico;
 //   Apps[0]/../Library/Caches/x
 // aceita: Apps[0]/Sub/B.app; Application Support/Google/Chrome só com MatchName
 func TestFinderCommandPassesPathAsArgument(t *testing.T)
@@ -342,7 +348,7 @@ Expected: FAIL, `undefined: Uninstall`
 
 - [ ] **Step 3: Implementar `finder.go`**
 
-`finderArgs(path string) []string` devolve `-e <script da Tarefa 1> <path>`, para `/usr/bin/osascript`, com limite de 10 minutos. Traduzir erros: cancelamento, `Senha cancelada. Nada foi movido.` / `Password cancelled. Nothing was moved.`; `-1743`, `Libere o Take4Prune em Ajustes > Privacidade e Segurança > Automação > Finder.` / `Allow Take4Prune in Settings > Privacy & Security > Automation > Finder.` `Running` confere se algum caminho de `ps -axo comm=` começa com `<app>/`. `Bootout` roda `launchctl bootout gui/<uid> <plist>`, e erro de serviço não carregado é ignorado.
+`finderArgs(path string) []string` devolve `-e <script da Tarefa 1> <path>`, para `/usr/bin/osascript`, com limite de 10 minutos. Saída com erro `-2753` significa que o Finder não devolveu caminho: `MacSystem().Trash` devolve `"", nil`, e `Uninstall` responde `Não foi movido. A senha pode ter sido cancelada.` / `It was not moved. The password may have been cancelled.`, ou, se o item sumiu mesmo assim, `Saiu do lugar, mas não está na Lixeira.` / `It is gone, but not in the Trash.` Ignorar no stderr a linha `sandbox_extension_issue_file`. Traduzir também: `-1743`, `Libere o Take4Prune em Ajustes > Privacidade e Segurança > Automação > Finder.` / `Allow Take4Prune in Settings > Privacy & Security > Automation > Finder.` `Running` confere se algum caminho de `ps -axo comm=` começa com `<app>/`. `Bootout` roda `launchctl bootout gui/<uid> <plist>`, e erro de serviço não carregado é ignorado.
 
 - [ ] **Step 4: Implementar `uninstall.go`**
 
@@ -445,13 +451,15 @@ func retryPending(_ item: UninstallItem) async
 
 - [ ] **Step 1: Criar modelos, propriedades e textos**
 
-`runEngine`, `decoder` e `refreshAfterClean` deixam de ser `private`. Textos em `L10n`, pt / en: `Desinstalar apps` / `Uninstall apps`; `Buscar app` / `Search apps`; `Sobras de apps removidos` / `Leftovers from removed apps`; `Pode conter dados de apps em uso. Confira cada item.` / `May include data from apps in use. Check each item.`; `Não será tocado` / `Will not be touched`; `Serviços do sistema` / `System services`; `Pendências` / `Pending`; `Tentar de novo` / `Try again`; `Mover para a Lixeira` / `Move to Trash`; `sem acesso` / `no access`; `O <app> continua aberto. Feche-o e tente de novo.` / `<app> is still open. Quit it and try again.`; `<tamanho> na Lixeira. Esvazie-a para liberar o espaço.` / `<size> in the Trash. Empty it to free the space.`; `Instalado pelo Homebrew. Depois, rode: brew uninstall --cask <token>` / `Installed with Homebrew. Afterwards, run: brew uninstall --cask <token>`
+`runEngine`, `decoder` e `refreshAfterClean` deixam de ser `private`. Textos em `L10n`, pt / en: `Desinstalar apps` / `Uninstall apps`; `Buscar app` / `Search apps`; `Sobras de apps removidos` / `Leftovers from removed apps`; `Pode conter dados de apps em uso. Confira cada item.` / `May include data from apps in use. Check each item.`; `Não será tocado` / `Will not be touched`; `Mostrar no Finder` / `Show in Finder`; `Pendências` / `Pending`; `Tentar de novo` / `Try again`; `Mover para a Lixeira` / `Move to Trash`; `sem acesso` / `no access`; `O <app> continua aberto. Feche-o e tente de novo.` / `<app> is still open. Quit it and try again.`; `<tamanho> na Lixeira. Esvazie-a para liberar o espaço.` / `<size> in the Trash. Empty it to free the space.`; `Instalado pelo Homebrew. Depois, rode: brew uninstall --cask <token>` / `Installed with Homebrew. Afterwards, run: brew uninstall --cask <token>`
 
 - [ ] **Step 2: Implementar `uninstallSelected`**
 
 Usar `isCleaning` como trava, igual a `cleanItems`. Se o app do plano estiver aberto, chamar `terminate()` nas instâncias de `NSWorkspace.shared.runningApplications` com o mesmo `bundleURL` e esperar até 10 s. Se continuar aberto, mostrar o erro e não chamar o motor. No fim, chamar `refreshAfterClean()` e `loadApps()`, e só então publicar a mensagem. Sucesso total volta para a lista.
 
-- [ ] **Step 3: Histórico e permissão**
+- [ ] **Step 3: Histórico, permissão e Lixeira**
+
+Em `trashPermissionHint`, acrescentar: `Para apps do administrador, esvazie pela Lixeira do Finder, que pede a senha.` / `For apps owned by the administrator, empty the Trash in Finder, which asks for the password.`
 
 Em `HistoryView`, quando `reclaimedBytes == 0` e há `trashedBytes`, mostrar `<tamanho> na Lixeira`. No `Info.plist` gerado, adicionar `NSAppleEventsUsageDescription`: `Take4Prune uses Finder to move the items you choose to the Trash. / O Take4Prune usa o Finder para mover para a Lixeira os itens que você escolher.`
 
@@ -482,7 +490,7 @@ O cartão segue o estilo de `CategoryRowCard`, com ícone `xmark.app`, sem taman
 
 - [ ] **Step 2: Detalhe**
 
-Grupos nesta ordem: app e exatos, por nome, `Serviços do sistema`, `Não será tocado`. Cada linha mostra caixa de seleção, nome, `folder`, tamanho ou `sem acesso`, e o aviso em âmbar. Itens `info` não têm caixa. O rodapé mostra o total selecionado e o botão. A confirmação lista a quantidade, o tamanho e, se for o caso, que o app será fechado e que a senha será pedida. A mesma tela serve para as sobras, com o aviso no topo.
+Grupos nesta ordem: app e exatos, por nome, `Não será tocado` (serviços e `info`, com `Mostrar no Finder`). Cada linha mostra caixa de seleção, nome, `folder`, tamanho ou `sem acesso`, e o aviso em âmbar. Itens `info` e `service` não têm caixa. O rodapé mostra o total selecionado e o botão. A confirmação lista a quantidade, o tamanho e, se for o caso, que o app será fechado e que a senha será pedida. A mesma tela serve para as sobras, com o aviso no topo.
 
 - [ ] **Step 3: Compilar e gerar o app**
 
@@ -549,6 +557,7 @@ Um único revisor novo, no modelo mais capaz, sobre o branch inteiro.
 | 13 | Deixar de fora os apps do root | route | dropped: vira o plano B da Tarefa 1 |
 | 14 | Reagir ao app arrastado para a Lixeira | route | dropped: não mostra antes quanto cada app ocupa |
 | 15 | Dados exatos já marcados | assumption | accepted: escolha do usuário, Tarefa 3 |
-| 16 | Serviços de `/Library` | assumption | fixed: removidos se marcados, Tarefas 3 e 4 |
+| 16 | Serviços de `/Library`: o Finder os apaga em definitivo (provado na Tarefa 1) | assumption | fixed: só mostrados, Tarefas 3 e 7 |
 | 17 | Sobras rendem pouco e podem errar | assumption | accepted: escolha do usuário, regra apertada na Tarefa 3 |
+| 19 | App do root não sai com o "Esvaziar Lixeira" do Take4Prune | gap | fixed: a mensagem indica o Finder, Tarefa 6 |
 | 18 | Permissões perdidas a cada versão | assumption | accepted: escolha do usuário, erro claro na Tarefa 4 |

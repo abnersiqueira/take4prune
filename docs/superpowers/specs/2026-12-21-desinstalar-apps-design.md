@@ -18,13 +18,13 @@ do que foi marcado muda de lugar, e tudo pode ser restaurado da Lixeira.
 
 - Listar os apps instalados com o tamanho real (app + dados) e desinstalar um por vez.
 - Mostrar cada caminho e tamanho antes de remover, com seleção por item.
-- Remover, se o usuário marcar, os serviços que o app instalou em `/Library`.
+- Avisar quais serviços o app deixou em `/Library` e mostrá-los no Finder.
 - Listar sobras de apps que já foram removidos, só para revisão.
 - Funcionar no app e na CLI, com o mesmo motor, travas, Lixeira e histórico.
 
 ## Fora do escopo
 
-- Extensões de sistema e qualquer outra pasta de `/Library` além das três de serviços.
+- Remover serviços de `/Library` e extensões de sistema (ver Riscos).
 - Botão "Desfazer" próprio: a restauração usa o "Colocar de Volta" do Finder.
 - Certificado de assinatura fixa.
 - Linux e Windows: os comandos respondem que a função só existe no macOS.
@@ -71,7 +71,7 @@ Saved Application State, Logs e LaunchAgents.
 | Exata | LaunchAgent do usuário cujo programa está dentro do `.app` | Marcada |
 | Por nome | O nome, ou a última parte de um identificador, é igual ao nome do app (ex.: `orca`, `me.paolino.zapfast`) | Desmarcada, com aviso |
 | Por nome | Pasta `<Fornecedor>/<App>` que forma o nome do app (ex.: `Google/Chrome`) | Desmarcada, com aviso |
-| Serviço | Arquivo em `/Library/LaunchDaemons` ou `/Library/LaunchAgents` cujo programa está dentro do `.app`, ou serviço declarado em `SMPrivilegedExecutables`, com o binário de mesmo nome em `/Library/PrivilegedHelperTools` | Desmarcada, com aviso |
+| Serviço | Arquivo em `/Library/LaunchDaemons` ou `/Library/LaunchAgents` cujo programa está dentro do `.app`, ou serviço declarado em `SMPrivilegedExecutables`, com o binário de mesmo nome em `/Library/PrivilegedHelperTools` | Nunca oferecida para remoção, com "Mostrar no Finder" |
 | Informativa | `~/<nome>` e `~/.<nome>` | Nunca oferecida para remoção |
 
 - Identificador ou grupo que pertence a mais de um app instalado não associa nada. Exemplo
@@ -97,8 +97,9 @@ Saved Application State, Logs e LaunchAgents.
 4. O motor pede ao Finder que mova cada item, com o caminho passado como argumento, nunca
    montado dentro do script. Assim funciona o "Colocar de Volta", e o macOS pede a senha para
    itens do root. Cancelar a senha do app encerra tudo sem mexer nos dados.
-5. LaunchAgent do usuário é descarregado antes de ir para a Lixeira. Serviço de `/Library`
-   continua ativo até o Mac reiniciar, e o resultado avisa isso.
+   Cancelar não gera erro próprio: um item só conta como movido quando saiu do lugar **e** o
+   Finder devolveu o caminho na Lixeira.
+5. LaunchAgent do usuário é descarregado antes de ir para a Lixeira.
 6. Cada item é conferido de novo antes de mover: caminho, identificador do app, git e lista de
    ignorados. Item que já não existe conta como removido, com 0 bytes.
 7. Falha em um item não interrompe os outros. O que falhou fica salvo como pendência, visível
@@ -113,8 +114,9 @@ Saved Application State, Logs e LaunchAgents.
 
 `ValidateTargetPath` recusa `/Applications/X.app` por ser raso, e continua assim. A
 desinstalação tem validação própria: o app precisa ser um `.app` dentro das pastas lidas
-pela lista; o dado, uma entrada das pastas de `~/Library` acima; e o serviço, um arquivo direto
-das três pastas de `/Library`. Links simbólicos são recusados.
+pela lista, e o dado, uma entrada das pastas de `~/Library` acima. Links simbólicos são
+recusados. Também é recusado qualquer item cuja pasta o usuário não pode gravar, porque ali o
+Finder apaga em definitivo em vez de mover para a Lixeira.
 
 ### Sobras
 
@@ -146,7 +148,7 @@ tamanho. Usa `Theme` e os componentes atuais, em português e inglês.
                      [ Mover para a Lixeira ]
 ```
 
-Serviços do app em `/Library` aparecem em um grupo próprio, desmarcados.
+Serviços do app em `/Library` aparecem em "Não será tocado", com "Mostrar no Finder".
 Estados: carregando, busca sem resultado, app aberto, senha cancelada, falha
 parcial e pendências.
 
@@ -158,10 +160,12 @@ parcial e pendências.
 
 ## Riscos
 
-- **Senha pelo Finder:** o motor não consegue mover apps do root (confirmado em 4 deles), e a
-  rota pelo Finder ainda não foi testada. É o primeiro passo do plano, com o Urban VPN Desktop
-  e o usuário presente. Se falhar, apps do root e serviços de `/Library` só são mostrados no
-  Finder, e os demais seguem pela função de Lixeira que já existe.
+- **Senha pelo Finder (testado em 2026-12-21):** o Urban VPN Desktop, que é do root, foi para a
+  Lixeira com a senha e voltou com "Colocar de Volta". Cancelar a senha não mudou nada.
+- **Serviços de `/Library` (testado):** o Finder apagou um arquivo de teste em definitivo, sem
+  avisar. Por isso o usuário decidiu que os serviços são só mostrados.
+- **Esvaziar a Lixeira:** app do root continua do root na Lixeira, e o "Esvaziar Lixeira" do
+  Take4Prune não consegue apagá-lo. A mensagem de falha passa a indicar o Finder, que pede a senha.
 - **Permissões (aceito):** o macOS vai pedir permissão para controlar o Finder, e ler alguns
   dados pode exigir Acesso Total ao Disco. Como a assinatura do app muda a cada versão, talvez
   seja preciso liberar de novo após reinstalar. Sem permissão, o item falha com uma mensagem
