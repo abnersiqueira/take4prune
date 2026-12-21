@@ -240,7 +240,7 @@ func measure(cfg model.Settings, items []Item) {
 			it.Warning = gitWarning(cfg, it.Path)
 			it.Selected = it.Warning == ""
 		case MatchName:
-			it.Warning = cfg.Tr("Associado só pelo nome. Confira antes.", "Matched by name only. Check it first.")
+			it.Warning = nameWarning(cfg)
 			if git := gitWarning(cfg, it.Path); git != "" {
 				it.Warning += " " + git
 			}

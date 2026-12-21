@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/take4/take4prune/internal/model"
 )
@@ -303,4 +304,16 @@ func FileUsage(info os.FileInfo) int64 {
 		return min(info.Size(), st.Blocks*512)
 	}
 	return info.Size()
+}
+
+// FileChanged returns when a file last arrived or changed. Apps often keep a download's original
+// modification and creation dates, but no app can set the date of the last change to the file's record.
+func FileChanged(info os.FileInfo) time.Time {
+	newest := info.ModTime()
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		if changed := time.Unix(st.Ctimespec.Unix()); changed.After(newest) {
+			return changed
+		}
+	}
+	return newest
 }

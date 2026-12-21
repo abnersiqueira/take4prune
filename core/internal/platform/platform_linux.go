@@ -267,3 +267,6 @@ func FileUsage(info os.FileInfo) int64 {
 	}
 	return info.Size()
 }
+
+// FileChanged is only precise on macOS, where the app data screen uses it.
+func FileChanged(info os.FileInfo) time.Time { return info.ModTime() }

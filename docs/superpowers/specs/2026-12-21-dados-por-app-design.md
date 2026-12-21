@@ -89,7 +89,8 @@ aplica, de cima para baixo:
 
 1. **Pasta conhecida** vira uma linha, com nome traduzido. A tabela é curta e só dá nomes:
    `OptGuideOnDeviceModel` (modelo de IA do Chrome), `Service Worker`, `IndexedDB`, `Cache`,
-   `Code Cache`, `GPUCache` e `Extensions`.
+   `Code Cache`, `GPUCache` e `Extensions`. Repositório git e pacote também viram uma linha só, para
+   o aviso valer para tudo o que está dentro.
 2. **Pasta de mídia:** tem 100 MB ou mais, e pelo menos 80% disso é foto, vídeo, áudio ou documento.
    Os arquivos desses tipos entram nas linhas por tipo. Não se aplica à pasta de cima, a que o
    PR #3 associa: ela mistura mídias com bancos e configurações. Também não se aplica a pasta com

@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	exitTimeout = 100 * time.Millisecond
+	bigRow, topRow = 1000, 100
 	os.Setenv("HOME", home)
 	os.Setenv("USERPROFILE", home)
 	code := m.Run()
