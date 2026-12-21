@@ -510,7 +510,7 @@ Criar `/Applications/T3P Teste (é).app`, com id `com.take4.prune.teste`, dados 
 
 - [ ] **Step 2: Falha no meio**
 
-Repetir com o item de dados protegido por `chflags uchg`. Expected: o app sai, e o item vira pendência. Fechar e abrir o Take4Prune: a pendência continua. Rodar `chflags nouchg`, clicar em `Tentar de novo` e ver o item sair.
+Repetir com o item de dados protegido por `chflags uchg`. Se o Finder o mover mesmo assim, trocar o dono da pasta para root, com o usuário rodando o `sudo chown`, e cancelar a senha. Expected: o app sai, e o item vira pendência. Fechar e abrir o Take4Prune: a pendência continua. Rodar `chflags nouchg`, clicar em `Tentar de novo` e ver o item sair.
 
 - [ ] **Step 3: App do root, pela tela**
 
