@@ -8,21 +8,28 @@ O Take4Prune limpa os caches dos apps, mas não vê os dados que eles guardam em
 `~/Library`. Arrastar um app para a Lixeira deixa esses dados para trás: no Mac do
 usuário, o Conductor tem 0,6 GB de app e 3,1 GB de dados. O usuário pediu um
 desinstalador **completo** dentro do Take4Prune. Ele não disse por que prefere isso ao
-Pearcleaner, que já tem instalado.
+Pearcleaner, que já tem instalado. O argumento mais forte é a precisão: na configuração atual,
+o Pearcleaner lista para o Claude o `~/.claude` e arquivos `CLAUDE.md` de outros projetos.
+
+**Pronto quando:** um app descartável e um app do root são removidos com seus dados, nada fora
+do que foi marcado muda de lugar, e tudo pode ser restaurado da Lixeira.
 
 ## Objetivos
 
 - Listar os apps instalados com o tamanho real (app + dados) e desinstalar um por vez.
 - Mostrar cada caminho e tamanho antes de remover, com seleção por item.
+- Remover, se o usuário marcar, os serviços que o app instalou em `/Library`.
+- Listar sobras de apps que já foram removidos, só para revisão.
 - Funcionar no app e na CLI, com o mesmo motor, travas, Lixeira e histórico.
 
 ## Fora do escopo
 
-- Remover arquivos de `/Library` (LaunchDaemons, LaunchAgents, PrivilegedHelperTools) ou
-  extensões de sistema: só avisar e mostrar no Finder.
-- Sobras de apps que já foram removidos (ver "Por que as sobras ficaram de fora").
+- Extensões de sistema e qualquer outra pasta de `/Library` além das três de serviços.
+- Botão "Desfazer" próprio: a restauração usa o "Colocar de Volta" do Finder.
+- Certificado de assinatura fixa.
 - Linux e Windows: os comandos respondem que a função só existe no macOS.
-- Senhas das Chaves (Keychain), desinstalação em lote e atualização do registro do Homebrew.
+- Senhas das Chaves (Keychain), desinstalação em lote e atualização do registro do Homebrew. Para
+  app instalado por ele, a tela mostra o comando `brew uninstall --cask`.
 
 ## O que faria disto um fracasso
 
@@ -34,9 +41,14 @@ Pearcleaner, que já tem instalado.
 1. **Mais uma categoria na varredura.** Menos trabalho, mas os apps inflariam o total "para
    revisar", e um app precisa de vários caminhos, enquanto cada item tem um só.
 2. **Tela própria com o motor em Go por trás (escolhida pelo usuário).** Reaproveita travas,
-   Lixeira, histórico e CLI. O Swift faz só o que exige o macOS: ícones, fechar o app e
-   acionar o pedido de senha. Dá mais trabalho que a 1.
+   Lixeira, histórico e CLI. O Swift cuida dos ícones e de fechar o app. O motor pede ao
+   Finder que mova os itens, e o próprio macOS pede a senha quando precisa. Dá mais trabalho que a 1.
 3. **Tudo em Swift.** Integração mais direta, mas duplica as travas e fica fora da CLI.
+
+Rotas avaliadas depois e descartadas: usar o Pearcleaner (imprecisão acima); usar as listas do
+Homebrew, que cobrem 29 dos 49 apps (a do Chrome leva a pasta `Google`, com 919 MB do Google
+Drive); e reagir quando o usuário arrasta um app para a Lixeira (não mostra antes quanto cada
+app ocupa).
 
 ## Como funciona
 
@@ -58,6 +70,8 @@ Saved Application State, Logs e LaunchAgents.
 | Exata | Grupo declarado nos entitlements do app | Marcada |
 | Exata | LaunchAgent do usuário cujo programa está dentro do `.app` | Marcada |
 | Por nome | O nome, ou a última parte de um identificador, é igual ao nome do app (ex.: `orca`, `me.paolino.zapfast`) | Desmarcada, com aviso |
+| Por nome | Pasta `<Fornecedor>/<App>` que forma o nome do app (ex.: `Google/Chrome`) | Desmarcada, com aviso |
+| Serviço | Arquivo em `/Library/LaunchDaemons` ou `/Library/LaunchAgents` cujo programa está dentro do `.app`, ou serviço declarado em `SMPrivilegedExecutables`, com o binário de mesmo nome em `/Library/PrivilegedHelperTools` | Desmarcada, com aviso |
 | Informativa | `~/<nome>` e `~/.<nome>` | Nunca oferecida para remoção |
 
 - Identificador ou grupo que pertence a mais de um app instalado não associa nada. Exemplo
@@ -67,6 +81,7 @@ Saved Application State, Logs e LaunchAgents.
 - Prefixo nunca basta: `com.google.Chrome` não alcança `com.google.Chrome.canary`.
 - Item com repositório git dentro vem desmarcado e com aviso, mesmo se a associação for
   exata. Se a busca por git não terminar, vale o mesmo.
+- Pasta que o macOS não deixa ler, como a do Chrome sem permissão, mostra "sem acesso", nunca 0.
 - Caminhos na lista de ignorados do usuário não são oferecidos.
 - `~/<nome>` fica de fora porque guarda código: `~/conductor` tem 6 repositórios e `~/orca`
   tem 10. `~/.<nome>` pode ser de outra ferramenta: `~/.claude` é do Claude Code, não só do
@@ -79,31 +94,42 @@ Saved Application State, Logs e LaunchAgents.
 2. O app aberto é fechado de forma normal, após a confirmação. Se continuar aberto, nada é
    removido. O motor também confere isso, para valer na CLI.
 3. O `.app` vai primeiro. Se ele falhar, os dados ficam intactos.
-4. App do root: o Swift pede ao macOS que o mova para a Lixeira, e a senha é digitada no
-   diálogo do sistema. Cancelar encerra tudo sem mexer nos dados. O motor confirma que o app
-   saiu do lugar antes de seguir. Na CLI, esses apps são recusados com uma explicação.
-5. LaunchAgent do usuário é descarregado antes de ir para a Lixeira.
-6. Cada item é conferido de novo antes de mover: caminho, git e lista de ignorados.
-7. Falha em um item de dados não interrompe os outros. O resultado diz o que ficou e por quê.
-8. Tudo vai para a Lixeira e é registrado no `history.jsonl`. A mensagem final avisa que o
-   espaço só é liberado ao esvaziá-la.
+4. O motor pede ao Finder que mova cada item, com o caminho passado como argumento, nunca
+   montado dentro do script. Assim funciona o "Colocar de Volta", e o macOS pede a senha para
+   itens do root. Cancelar a senha do app encerra tudo sem mexer nos dados.
+5. LaunchAgent do usuário é descarregado antes de ir para a Lixeira. Serviço de `/Library`
+   continua ativo até o Mac reiniciar, e o resultado avisa isso.
+6. Cada item é conferido de novo antes de mover: caminho, identificador do app, git e lista de
+   ignorados. Item que já não existe conta como removido, com 0 bytes.
+7. Falha em um item não interrompe os outros. O que falhou fica salvo como pendência, visível
+   na tela com "Tentar de novo", porque o app já não aparece na lista para se chegar a ele.
+8. O progresso fica no `PruneStore`, não na tela: a janela da barra de menus pode fechar
+   quando o pedido de senha aparecer.
+9. O resultado vai para o `history.jsonl` com o caminho na Lixeira e 0 bytes liberados. A
+   mensagem diz quanto está na Lixeira. O espaço só é somado ao esvaziá-la, para não contar
+   duas vezes.
 
 ### Travas de caminho
 
 `ValidateTargetPath` recusa `/Applications/X.app` por ser raso, e continua assim. A
 desinstalação tem validação própria: o app precisa ser um `.app` dentro das pastas lidas
-pela lista, e o dado precisa ser entrada direta das pastas de `~/Library` acima.
+pela lista; o dado, uma entrada das pastas de `~/Library` acima; e o serviço, um arquivo direto
+das três pastas de `/Library`. Links simbólicos são recusados.
 
-### Por que as sobras ficaram de fora
+### Sobras
 
-Foram testadas duas regras em 2026-12-21, só em leitura:
+Lista separada dentro da mesma tela, com nada marcado e aviso de que pode errar. Entra o que
+tem nome no formato de identificador (`com.empresa.app`) nas pastas de dados. Ficam de fora:
 
-- **Identificador sem app instalado:** 51 itens, 252 MB. Mas 242 MB eram do ZapFast, que está
-  instalado e usa outro identificador nos dados. O resto soma cerca de 10 MB.
-- **A mesma regra, sem itens recentes, do mesmo fornecedor ou com nome de app instalado:**
-  sobrou 1 item, o LaunchAgent do `ai-memory`, que está em uso.
+- o que pertence a app instalado, extensão embutida ou ao sistema;
+- o que tem, em qualquer parte do identificador, o nome de um app instalado (caso do ZapFast);
+- o que foi alterado nos últimos 30 dias;
+- LaunchAgents (caso do `ai-memory`, que está em uso);
+- nomes simples, como `nod`, porque não há como saber o dono.
 
-Ou seja, a lista ofereceria dados de ferramentas em uso para liberar quase nada.
+Item de um fornecedor que ainda tem app instalado ganha um aviso, porque pode ser
+compartilhado. No teste de 2026-12-21 a regra achou 31 itens e 5 MB (Word, Outlook, Teams,
+Calendars), todos com esse aviso. O usuário quis a lista mesmo com esse ganho pequeno.
 
 ### Tela
 
@@ -120,27 +146,34 @@ tamanho. Usa `Theme` e os componentes atuais, em português e inglês.
                      [ Mover para a Lixeira ]
 ```
 
-Serviços do app em `/Library` aparecem em "Não será tocado", com "Mostrar no Finder".
-Estados: carregando, busca sem resultado, app aberto, senha cancelada e falha parcial.
+Serviços do app em `/Library` aparecem em um grupo próprio, desmarcados.
+Estados: carregando, busca sem resultado, app aberto, senha cancelada, falha
+parcial e pendências.
 
 ### CLI
 
 - `take4prune apps [--app <caminho>] [--json]`: lista os apps ou detalha um.
+- `take4prune leftovers [--json]`: lista as sobras.
 - `take4prune uninstall --ids <...> [--dry-run] [--json]`: remove itens do último plano.
 
 ## Riscos
 
-- **Senha do sistema:** o motor não consegue mover apps do root (confirmado em 4 deles). O
-  pedido de senha pelo macOS ainda não foi testado. É o primeiro passo do plano, com o
-  usuário presente. Se não funcionar, o app será mostrado no Finder para remoção manual.
-- **Permissões:** mover apps e containers pode exigir Acesso Total ao Disco ou Gerenciamento
-  de Apps. Sem permissão, o item falha com uma mensagem que diz o que liberar.
+- **Senha pelo Finder:** o motor não consegue mover apps do root (confirmado em 4 deles), e a
+  rota pelo Finder ainda não foi testada. É o primeiro passo do plano, com o Urban VPN Desktop
+  e o usuário presente. Se falhar, apps do root e serviços de `/Library` só são mostrados no
+  Finder, e os demais seguem pela função de Lixeira que já existe.
+- **Permissões (aceito):** o macOS vai pedir permissão para controlar o Finder, e ler alguns
+  dados pode exigir Acesso Total ao Disco. Como a assinatura do app muda a cada versão, talvez
+  seja preciso liberar de novo após reinstalar. Sem permissão, o item falha com uma mensagem
+  que diz o que liberar.
+- **Associação por regra (aceito):** pode faltar algum arquivo de um app. É preferível a
+  oferecer o que não é dele.
 
 ## Testes
 
 Testes em Go, com pastas temporárias, para: associação exata, por nome e compartilhada;
-prefixo parecido; git dentro dos dados; validação de caminhos; app aberto; e falha do
-app preservando os dados. Um teste garante que nada disto entra no "Limpar o seguro".
+prefixo parecido; git dentro dos dados; validação de caminhos; app aberto; falha do
+app preservando os dados; pendências; serviços; e sobras. Um teste garante que nada disto entra no "Limpar o seguro".
 A tela é conferida no app compilado, com um app descartável.
 
 ## A cargo de quem constrói
