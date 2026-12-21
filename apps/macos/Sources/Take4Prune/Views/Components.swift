@@ -159,3 +159,49 @@ struct PrimaryActionButton: View {
         .onHover { hovering = $0 }
     }
 }
+
+/// The last error or, without one, the last message.
+struct StatusPill: View {
+    @ObservedObject var store: PruneStore
+
+    var body: some View {
+        if let err = store.lastError {
+            pill(text: err, isError: true)
+        } else if let banner = store.lastBannerMessage {
+            pill(text: banner, isError: false)
+        }
+    }
+
+    private func pill(text: String, isError: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 12))
+                .foregroundColor(isError ? Theme.amber : Theme.emerald)
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundColor(Theme.textPrimary)
+                .lineLimit(5)
+                .textSelection(.enabled)
+            Spacer()
+            Button {
+                store.lastError = nil
+                store.lastBannerMessage = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Theme.textSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(isError ? Theme.amber.opacity(0.14) : Theme.emerald.opacity(0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(isError ? Theme.amber.opacity(0.35) : Theme.emerald.opacity(0.35), lineWidth: 1)
+        )
+    }
+}

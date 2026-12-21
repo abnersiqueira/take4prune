@@ -14,6 +14,12 @@ struct MainPopoverView: View {
                 SettingsView(store: store)
             } else if store.showingHistory {
                 HistoryView(store: store)
+            } else if store.showingUninstall {
+                if let plan = store.uninstallPlan {
+                    UninstallDetailView(store: store, plan: plan)
+                } else {
+                    UninstallView(store: store)
+                }
             } else if let cat = store.selectedCategory {
                 CategoryDetailView(store: store, category: cat)
             } else {
@@ -35,15 +41,13 @@ struct MainPopoverView: View {
                         fullDiskAccessBanner
                     }
 
-                    if let err = store.lastError {
-                        statusPill(text: err, isError: true)
-                    } else if let banner = store.lastBannerMessage {
-                        statusPill(text: banner, isError: false)
-                    }
+                    StatusPill(store: store)
 
                     heroDiskCard
 
                     trashCard
+
+                    uninstallCard
 
                     if let diff = store.report?.diff, !diff.topGrowth.isEmpty {
                         growthRadarCard(diff)
@@ -169,38 +173,6 @@ struct MainPopoverView: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
     }
 
-    private func statusPill(text: String, isError: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.system(size: 12))
-                .foregroundColor(isError ? Theme.amber : Theme.emerald)
-            Text(text)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(2)
-            Spacer()
-            Button {
-                store.lastError = nil
-                store.lastBannerMessage = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(Theme.textSecondary)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(isError ? Theme.amber.opacity(0.14) : Theme.emerald.opacity(0.14))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(isError ? Theme.amber.opacity(0.35) : Theme.emerald.opacity(0.35), lineWidth: 1)
-        )
-    }
-
     private var heroDiskCard: some View {
         let disk = store.report?.disk
         let safeBytes = store.report?.safeTotalBytes ?? 0
@@ -279,6 +251,33 @@ struct MainPopoverView: View {
         if trash.totalBytes > 0 { return "~\(Formatters.bytes(trash.totalBytes))" }
         if !trash.items.isEmpty { return l10n.trashHasItems }
         return trash.note == nil ? l10n.trashIsEmpty : l10n.trashUnreadable
+    }
+
+    private var uninstallCard: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.16)) { store.showingUninstall = true }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "xmark.app")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Theme.textPrimary.opacity(0.85))
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l10n.uninstallTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                    Text(l10n.uninstallSubtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(Theme.textSecondary)
+                }
+                Spacer(minLength: 8)
+                RowChevron()
+            }
+            .padding(.horizontal, 3) // lines up with the cards around it
+            .uninstallCard()
+        }
+        .buttonStyle(.plain)
     }
 
     private var trashCard: some View {

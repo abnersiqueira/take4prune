@@ -110,6 +110,7 @@ struct L10n {
     var noLeftovers: String { isPT ? "Nenhuma sobra encontrada" : "No leftovers found" }
     var matchedByName: String { isPT ? "Associados pelo nome" : "Matched by name" }
     var willNotBeTouched: String { isPT ? "Não será tocado" : "Will not be touched" }
+    var homeFolder: String { isPT ? "Pasta pessoal" : "Home folder" }
     var pendingTitle: String { isPT ? "Pendências" : "Pending" }
     func pendingFrom(_ app: String) -> String { isPT ? "Ficou para trás ao remover o \(app)" : "Stayed behind when \(app) was removed" }
     var tryAgain: String { isPT ? "Tentar de novo" : "Try again" }
