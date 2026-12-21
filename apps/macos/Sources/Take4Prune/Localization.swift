@@ -83,8 +83,8 @@ struct L10n {
     func andMore(_ n: Int) -> String { isPT ? "e mais \(n)" : "and \(n) more" }
     var trashPermissionHint: String {
         isPT
-            ? "Pode ser um arquivo bloqueado, de outro usuário ou falta de Acesso Total ao Disco. Vale conferir essa permissão nos Ajustes."
-            : "It may be a locked file, another user's file, or missing Full Disk Access. That permission is worth checking in System Settings."
+            ? "Pode ser um arquivo bloqueado, de outro usuário ou falta de Acesso Total ao Disco. Vale conferir essa permissão nos Ajustes. Para apps do administrador, esvazie pela Lixeira do Finder, que pede a senha."
+            : "It may be a locked file, another user's file, or missing Full Disk Access. That permission is worth checking in System Settings. For apps owned by the administrator, empty the Trash in Finder, which asks for the password."
     }
     var trashBusy: String {
         isPT
@@ -95,6 +95,50 @@ struct L10n {
         isPT
             ? "Nada foi apagado: a última verificação estava desatualizada. Tente de novo."
             : "Nothing was deleted: the last scan was out of date. Try again."
+    }
+
+    // Uninstall
+    var uninstallTitle: String { isPT ? "Desinstalar apps" : "Uninstall apps" }
+    var uninstallSubtitle: String { isPT ? "Remova um app e os dados dele" : "Remove an app and its data" }
+    var searchApps: String { isPT ? "Buscar app" : "Search apps" }
+    var measuringApps: String { isPT ? "Medindo os apps…" : "Measuring apps…" }
+    var noAppsFound: String { isPT ? "Nenhum app encontrado" : "No apps found" }
+    var leftoversTitle: String { isPT ? "Sobras de apps removidos" : "Leftovers from removed apps" }
+    var leftoversWarning: String {
+        isPT ? "Pode conter dados de apps em uso. Confira cada item." : "May include data from apps in use. Check each item."
+    }
+    var noLeftovers: String { isPT ? "Nenhuma sobra encontrada" : "No leftovers found" }
+    var matchedByName: String { isPT ? "Associados pelo nome" : "Matched by name" }
+    var willNotBeTouched: String { isPT ? "Não será tocado" : "Will not be touched" }
+    var pendingTitle: String { isPT ? "Pendências" : "Pending" }
+    func pendingFrom(_ app: String) -> String { isPT ? "Ficou para trás ao remover o \(app)" : "Stayed behind when \(app) was removed" }
+    var tryAgain: String { isPT ? "Tentar de novo" : "Try again" }
+    var showInFinder: String { isPT ? "Mostrar no Finder" : "Show in Finder" }
+    var moveToTrash: String { isPT ? "Mover para a Lixeira" : "Move to Trash" }
+    var movingToTrash: String { isPT ? "Movendo…" : "Moving…" }
+    var noAccess: String { isPT ? "sem acesso" : "no access" }
+    var needsAdminPassword: String { isPT ? "Pede a senha do administrador" : "Asks for the administrator password" }
+    func appStillOpen(_ app: String) -> String {
+        isPT ? "O \(app) continua aberto. Feche-o e tente de novo." : "\(app) is still open. Quit it and try again."
+    }
+    func movedToTrash(_ size: String) -> String {
+        isPT ? "\(size) na Lixeira. Esvazie-a para liberar o espaço." : "\(size) in the Trash. Empty it to free the space."
+    }
+    func inTrash(_ size: String) -> String { isPT ? "\(size) na Lixeira" : "\(size) in the Trash" }
+    func caskHint(_ cask: String) -> String {
+        isPT
+            ? "Instalado pelo Homebrew. Depois, rode: brew uninstall --cask \(cask)"
+            : "Installed with Homebrew. Afterwards, run: brew uninstall --cask \(cask)"
+    }
+    func confirmUninstallTitle(_ count: Int) -> String {
+        isPT ? "Mover \(count) item(ns) para a Lixeira?" : "Move \(count) item(s) to the Trash?"
+    }
+    func confirmUninstallMsg(app: String?, needsPassword: Bool) -> String {
+        var parts: [String] = []
+        if let app { parts.append(isPT ? "Se o \(app) estiver aberto, ele será fechado." : "If \(app) is open, it will quit.") }
+        if needsPassword { parts.append(isPT ? "O macOS vai pedir a senha do administrador." : "macOS will ask for the administrator password.") }
+        parts.append(isPT ? "Você pode restaurar os itens pela Lixeira do Finder." : "You can put the items back from the Trash in Finder.")
+        return parts.joined(separator: " ")
     }
 
     // Growth radar

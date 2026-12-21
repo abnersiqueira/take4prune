@@ -192,6 +192,7 @@ struct CleanItemOutcome: Identifiable, Codable {
     let reclaimedBytes: Int64
     let patchPath: String?
     let trashedTo: String?
+    let trashedBytes: Int64?
     let error: String?
     let remaining: [RemainingItem]?
     let remainingCount: Int?
@@ -203,6 +204,7 @@ struct CleanItemOutcome: Identifiable, Codable {
         case reclaimedBytes = "reclaimed_bytes"
         case patchPath = "patch_path"
         case trashedTo = "trashed_to"
+        case trashedBytes = "trashed_bytes"
         case error, remaining
         case remainingCount = "remaining_count"
     }
@@ -210,6 +212,8 @@ struct CleanItemOutcome: Identifiable, Codable {
 
 struct CleanResult: Identifiable, Codable {
     var id: TimeInterval { finishedAt.timeIntervalSince1970 }
+    /// Moved to the Trash by an uninstall, so not reclaimed yet.
+    var trashedBytes: Int64 { outcomes.compactMap(\.trashedBytes).reduce(0, +) }
     let startedAt: Date
     let finishedAt: Date
     let dryRun: Bool
@@ -266,6 +270,59 @@ struct HistorySummary: Codable {
         patchCount = try c.decodeIfPresent(Int.self, forKey: .patchCount) ?? 0
         recentRuns = try c.decodeIfPresent([CleanResult].self, forKey: .recentRuns) ?? []
     }
+}
+
+struct InstalledApp: Identifiable, Codable, Hashable {
+    var id: String { path }
+    let name: String
+    let path: String
+    let sizeBytes: Int64
+    let needsPassword: Bool
+    let cask: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name, path
+        case sizeBytes = "size_bytes"
+        case needsPassword = "needs_password"
+        case cask
+    }
+}
+
+struct UninstallItem: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let path: String
+    let folder: String
+    let match: String
+    let sizeBytes: Int64
+    let unreadable: Bool?
+    let selected: Bool
+    let needsPassword: Bool?
+    let warning: String?
+    let appPath: String?
+
+    /// Services and home folders are only shown.
+    var canRemove: Bool { match != "service" && match != "info" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, path, folder, match
+        case sizeBytes = "size_bytes"
+        case unreadable, selected
+        case needsPassword = "needs_password"
+        case warning
+        case appPath = "app_path"
+    }
+}
+
+/// Everything related to one app, or the leftovers when `app` is nil.
+struct UninstallPlan: Codable {
+    let app: InstalledApp?
+    let items: [UninstallItem]
+}
+
+struct AppsReport: Codable {
+    let apps: [InstalledApp]
+    let pending: [UninstallItem]
 }
 
 struct AppSettings: Codable, Equatable {

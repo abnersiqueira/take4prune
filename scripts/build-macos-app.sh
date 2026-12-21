@@ -75,6 +75,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Take4Prune uses Finder to move the items you choose to the Trash. / O Take4Prune usa o Finder para mover para a Lixeira os itens que você escolher.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

@@ -21,10 +21,19 @@ final class PruneStore: ObservableObject {
     @Published var showingHistory: Bool = false
     @Published var launchAtLoginEnabled: Bool = false
 
+    // Uninstall. It lives here because the popover may close while macOS asks for the password.
+    @Published var showingUninstall = false
+    @Published var appsReport: AppsReport?
+    /// What is open on screen; nil shows the list of apps.
+    @Published var uninstallPlan: UninstallPlan?
+    @Published var uninstallSelection: Set<String> = []
+    @Published var isLoadingApps = false
+    @Published var isLoadingPlan = false
+
     private let lastLowDiskAlertKey = "take4prune.lastLowDiskAlertAt"
     private let lastAutoCleanKey = "take4prune.lastAutoCleanAt"
 
-    private let decoder: JSONDecoder = {
+    let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -143,7 +152,7 @@ final class PruneStore: ObservableObject {
     }
 
     /// Runs before a clean publishes its result, because `scan()` clears the messages on screen.
-    private func refreshAfterClean() async {
+    func refreshAfterClean() async {
         await loadHistory()
         // A scan that started before the clean ended would leave old numbers on screen.
         while isScanning { try? await Task.sleep(for: .milliseconds(200)) }
@@ -396,7 +405,7 @@ final class PruneStore: ObservableObject {
         NSWorkspace.shared.open(URL(fileURLWithPath: dir))
     }
 
-    private func runEngine(arguments: [String]) async throws -> Data {
+    func runEngine(arguments: [String]) async throws -> Data {
         guard let binary = engineBinaryPath() else {
             throw NSError(
                 domain: "Take4Prune",
