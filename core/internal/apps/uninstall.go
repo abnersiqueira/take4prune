@@ -38,7 +38,7 @@ func Uninstall(r Roots, cfg model.Settings, sys System, plan Plan, pending []Ite
 	}
 
 	waiting := slices.Clone(pending)
-	for _, it := range selected {
+	for i, it := range selected {
 		out := remove(r, cfg, sys, it, dryRun)
 		res.Outcomes = append(res.Outcomes, out)
 		if out.Success {
@@ -49,12 +49,17 @@ func Uninstall(r Roots, cfg model.Settings, sys System, plan Plan, pending []Ite
 			continue
 		}
 		res.FailedCount++
+		gone := plan.App != nil && !exists(plan.App.Path)
 		if it.Match == MatchApp {
+			if gone { // Finder may finish after an error, for example a timeout with the password still open
+				for _, rest := range selected[i+1:] {
+					waiting = wait(waiting, rest, plan.App.Path)
+				}
+			}
 			break // without the app gone, its data is still in use
 		}
-		if it.AppPath == "" && plan.App != nil && !exists(plan.App.Path) {
-			it.AppPath = plan.App.Path
-			waiting = append(waiting, it)
+		if gone {
+			waiting = wait(waiting, it, plan.App.Path)
 		}
 	}
 	res.FinishedAt = time.Now()
@@ -62,10 +67,18 @@ func Uninstall(r Roots, cfg model.Settings, sys System, plan Plan, pending []Ite
 	return res, waiting, nil
 }
 
-// choose finds the selected items, the app first.
+func wait(waiting []Item, it Item, appPath string) []Item {
+	if it.AppPath != "" { // already waiting
+		return waiting
+	}
+	it.AppPath = appPath
+	return append(waiting, it)
+}
+
+// choose finds the selected items, the app first. A pending item wins over its copy in the last plan.
 func choose(plan Plan, pending []Item, ids []string) ([]Item, error) {
 	var selected []Item
-	for _, it := range slices.Concat(plan.Items, pending) {
+	for _, it := range slices.Concat(pending, plan.Items) {
 		if slices.Contains(ids, it.ID) && !slices.ContainsFunc(selected, func(s Item) bool { return s.ID == it.ID }) {
 			selected = append(selected, it)
 		}

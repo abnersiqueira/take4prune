@@ -241,7 +241,12 @@ func measure(cfg model.Settings, items []Item) {
 	})
 }
 
+// readable is false for what macOS protects. In a container only the Data folder inside is protected.
 func readable(path string) bool {
+	return canList(path) && (!exists(filepath.Join(path, "Data")) || canList(filepath.Join(path, "Data")))
+}
+
+func canList(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return false
@@ -315,16 +320,13 @@ func homeFolders(r Roots, app App) []Item {
 // hasGit looks for a git repository inside dir. finished is false when it could not look everywhere.
 func hasGit(dir string, timeout time.Duration) (found, finished bool) {
 	deadline := time.Now().Add(timeout)
-	finished = true
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	finished = readable(dir)
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 		if time.Now().After(deadline) {
 			finished = false
 			return fs.SkipAll
 		}
 		if err != nil {
-			if p == dir { // macOS did not let us look
-				finished = false
-			}
 			return nil
 		}
 		if d.Name() == ".git" {
@@ -334,6 +336,25 @@ func hasGit(dir string, timeout time.Duration) (found, finished bool) {
 		return nil
 	})
 	return found, finished
+}
+
+// usedSince looks at every file, because writing deep inside a folder does not change the folder's date.
+// It says yes when it could not look at everything in time.
+func usedSince(path string, cutoff time.Time, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	used := false
+	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		info, err := d.Info()
+		if time.Now().After(deadline) || err == nil && info.ModTime().After(cutoff) {
+			used = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return used
 }
 
 func gitWarning(cfg model.Settings, path string) string {
@@ -381,8 +402,7 @@ func Leftovers(r Roots, cfg model.Settings, now time.Time) Plan {
 		if !identifierShape.MatchString(e.id) || isApple(e.id) || claimed(e.id) || ignored(cfg, e.path) {
 			continue
 		}
-		info, err := os.Lstat(e.path)
-		if err != nil || now.Sub(info.ModTime()) < leftoverIdleDays*24*time.Hour {
+		if usedSince(e.path, now.AddDate(0, 0, -leftoverIdleDays), gitTimeout) {
 			continue
 		}
 		items = append(items, Item{Path: e.path, Folder: e.folder, Match: MatchLeftover})

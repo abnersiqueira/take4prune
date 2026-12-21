@@ -164,6 +164,9 @@ parcial e pendências.
   Lixeira com a senha e voltou com "Colocar de Volta". Cancelar a senha não mudou nada.
 - **Serviços de `/Library` (testado):** o Finder apagou um arquivo de teste em definitivo, sem
   avisar. Por isso o usuário decidiu que os serviços são só mostrados.
+- **Containers de outros apps (testado):** nem o Finder pode movê-los. Com Acesso Total ao Disco,
+  o Take4Prune move direto para a Lixeira, sem "Colocar de Volta". Sem ele, o container aparece
+  como "sem acesso" e desmarcado, e a falha diz qual permissão liberar.
 - **Esvaziar a Lixeira:** app do root continua do root na Lixeira, e o "Esvaziar Lixeira" do
   Take4Prune não consegue apagá-lo. A mensagem de falha passa a indicar o Finder, que pede a senha.
 - **Permissões (aceito):** o macOS vai pedir permissão para controlar o Finder, e ler alguns

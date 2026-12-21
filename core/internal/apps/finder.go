@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/take4/take4prune/internal/model"
+	"github.com/take4/take4prune/internal/platform"
 	"github.com/take4/take4prune/internal/scanner"
 )
 
@@ -24,13 +25,17 @@ type System struct {
 func MacSystem(cfg model.Settings) System {
 	return System{
 		Trash: func(path string) (string, error) {
-			// The user may take a while to type the password.
-			out, err := scanner.RunCommand(11*time.Minute, "", "/usr/bin/osascript", finderArgs(path)...)
-			return finderResult(cfg, out, err)
+			finder := func(path string) (string, error) {
+				// The user may take a while to type the password.
+				out, err := scanner.RunCommand(11*time.Minute, "", "/usr/bin/osascript", finderArgs(path)...)
+				return finderResult(cfg, out, err)
+			}
+			return trash(cfg, path, finder, platform.MoveToTrash)
 		},
 		Running: func(appPath string) bool {
 			// Only the user's processes: a root service cannot be quit and does not stop the app from being moved.
-			out, err := scanner.RunCommand(10*time.Second, "", "/bin/ps", "-xo", "comm=")
+			// A menu bar app has no locale, and without one ps escapes accents.
+			out, err := scanner.RunCommand(10*time.Second, "", "/usr/bin/env", "LC_ALL=en_US.UTF-8", "/bin/ps", "-xo", "comm=")
 			if err != nil {
 				return true
 			}
@@ -60,6 +65,24 @@ func finderArgs(path string) []string {
 	return []string{"-e", trashScript, path}
 }
 
+var errDenied = errors.New("Finder has no permission")
+
+// trash falls back to a direct move, without Put Back, for what Finder may not touch: other apps' containers.
+func trash(cfg model.Settings, path string, finder, direct func(string) (string, error)) (string, error) {
+	dest, err := finder(path)
+	if !errors.Is(err, errDenied) {
+		return dest, err
+	}
+	if platform.OwnedByUser(path) {
+		if dest, err := direct(path); err == nil {
+			return dest, nil
+		}
+	}
+	return "", errors.New(cfg.Tr(
+		"O macOS não deixou mover. Libere o Acesso Total ao Disco para o Take4Prune em Ajustes > Privacidade e Segurança e tente de novo.",
+		"macOS did not allow it. Give Take4Prune Full Disk Access in Settings > Privacy & Security and try again."))
+}
+
 func finderResult(cfg model.Settings, out string, err error) (string, error) {
 	if err == nil {
 		return strings.TrimSuffix(strings.TrimSpace(out), "/"), nil
@@ -68,6 +91,8 @@ func finderResult(cfg model.Settings, out string, err error) (string, error) {
 	switch {
 	case strings.Contains(msg, "(-2753)"): // no answer from Finder: the password was cancelled
 		return "", nil
+	case strings.Contains(msg, "(-5000)"):
+		return "", errDenied
 	case strings.Contains(msg, "(-1743)"):
 		return "", errors.New(cfg.Tr(
 			"Libere o Take4Prune em Ajustes > Privacidade e Segurança > Automação > Finder.",

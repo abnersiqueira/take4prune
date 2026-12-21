@@ -3,6 +3,7 @@ package apps
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -161,6 +162,64 @@ func TestDataFailureContinuesAndBecomesPending(t *testing.T) {
 	res, still, err := Uninstall(o.r, en, mac.system(), Plan{}, pending, ids(pending, o.data), false)
 	if err != nil || res.CleanedCount != 1 || len(still) != 0 || exists(o.data) {
 		t.Fatalf("retry: err=%v res=%+v still=%v", err, res, still)
+	}
+}
+
+// Right after an uninstall the saved plan still lists the item that is now pending.
+func TestFailedRetryDoesNotDuplicatePending(t *testing.T) {
+	o, mac := newOrca(t), newFakeMac(t)
+	mac.fail = "com.x.orca"
+	_, pending, err := Uninstall(o.r, en, mac.system(), o.plan, nil, ids(o.plan.Items), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, pending, err = Uninstall(o.r, en, mac.system(), o.plan, pending, ids(pending, o.data), false)
+
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("err=%v, want one pending item, got %+v", err, pending)
+	}
+}
+
+// Finder may finish after we stopped waiting, for example while the password dialog was open.
+func TestDataIsPendingWhenTheAppLeavesDespiteAnError(t *testing.T) {
+	o, mac := newOrca(t), newFakeMac(t)
+	sys := mac.system()
+	sys.Trash = func(path string) (string, error) { return "", errors.Join(os.RemoveAll(path), errors.New("timeout")) }
+
+	res, pending, err := Uninstall(o.r, en, sys, o.plan, nil, ids(o.plan.Items), false)
+
+	if err != nil || len(res.Outcomes) != 1 || len(pending) != 2 || !exists(o.data) {
+		t.Fatalf("err=%v res=%+v pending=%+v", err, res, pending)
+	}
+	if pending[0].AppPath != o.app {
+		t.Fatalf("pending without its app: %+v", pending[0])
+	}
+}
+
+// A menu bar app has no locale, and there ps escapes accents.
+func TestRunningFindsAppsWithAccentsWithoutALocale(t *testing.T) {
+	r := newRoots(t)
+	for _, name := range []string{"LANG", "LC_ALL", "LC_CTYPE"} {
+		t.Setenv(name, "")
+	}
+	app := addApp(t, r, "Café Ação", "com.x.cafe")
+	exe := filepath.Join(app, "Contents", "MacOS", "x")
+	mkdir(t, filepath.Dir(exe))
+	run(t, "cp", "/bin/sleep", exe)
+	run(t, "codesign", "--force", "--sign", "-", exe)
+	running := MacSystem(en).Running
+	if running(app) {
+		t.Fatal("nothing is open yet")
+	}
+	cmd := exec.Command(exe, "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+	if !running(app) {
+		t.Fatal("the open app was not found")
 	}
 }
 
@@ -376,6 +435,27 @@ func TestFinderCommandPassesPathAsArgument(t *testing.T) {
 		if strings.Contains(a, "T3") {
 			t.Fatalf("the path must not be part of the script: %q", a)
 		}
+	}
+}
+
+// Finder answers -5000 for other apps' containers. With Full Disk Access this process can move them.
+func TestTrashWithoutFinderPermission(t *testing.T) {
+	path := put(t, filepath.Join(t.TempDir(), "dados"), "x")
+	denied := func(string) (string, error) {
+		return finderResult(en, "", errors.New("exit status 1: execution error: Finder got an error (-5000)"))
+	}
+	moved := func(string) (string, error) { return "/trash/dados", nil }
+	refused := func(string) (string, error) { return "", errors.New("operation not permitted") }
+
+	if dest, err := trash(en, path, denied, moved); dest != "/trash/dados" || err != nil {
+		t.Errorf("with access: %q %v", dest, err)
+	}
+	if _, err := trash(en, path, denied, refused); err == nil || !strings.Contains(err.Error(), "Full Disk Access") {
+		t.Errorf("without access: %v", err)
+	}
+	direct := func(string) (string, error) { t.Error("only for a refusal by Finder"); return "", nil }
+	if dest, err := trash(en, path, func(string) (string, error) { return "", nil }, direct); dest != "" || err != nil {
+		t.Errorf("cancelled password: %q %v", dest, err)
 	}
 }
 

@@ -227,18 +227,24 @@ func TestInspectSkipsExcludedAndLinkedData(t *testing.T) {
 }
 
 func TestInspectMarksUnreadableFolder(t *testing.T) {
-	r := newRoots(t)
-	app := addApp(t, r, "Orca", "com.x.orca")
-	dir := filepath.Join(r.Library, "Containers/com.x.orca")
-	mkdir(t, dir)
-	if err := os.Chmod(dir, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	// Without Full Disk Access macOS lists a container but not the Data folder inside it.
+	for _, locked := range []string{"", "Data"} {
+		t.Run("locked "+locked, func(t *testing.T) {
+			r := newRoots(t)
+			app := addApp(t, r, "Orca", "com.x.orca")
+			dir := filepath.Join(r.Library, "Containers/com.x.orca", locked)
+			mkdir(t, dir)
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	it := inspect(t, r, en, app)["Containers/com.x.orca"]
-	if !it.Unreadable || it.Selected || it.Warning != "Could not check for git repositories." {
-		t.Fatalf("want unreadable and not selected, got %+v", it)
+			it := inspect(t, r, en, app)["Containers/com.x.orca"]
+
+			if !it.Unreadable || it.Selected || it.Warning != "Could not check for git repositories." {
+				t.Fatalf("want unreadable and not selected, got %+v", it)
+			}
+		})
 	}
 }
 
@@ -297,6 +303,14 @@ func TestLeftoversRules(t *testing.T) {
 		old(p, 40)
 	}
 	old("Caches/com.novo.app", 29)
+	// Writing deep inside a folder does not change the folder's own date.
+	old("Caches/com.usado.app/db/data.sqlite", 1)
+	when := now.AddDate(0, 0, -90)
+	for _, dir := range []string{"Caches/com.usado.app/db", "Caches/com.usado.app"} {
+		if err := os.Chtimes(filepath.Join(r.Library, dir), when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	plan := Leftovers(r, en, now)
 

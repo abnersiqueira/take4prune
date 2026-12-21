@@ -60,8 +60,9 @@ extension PruneStore {
         do {
             let ids = items.map(\.id).joined(separator: ",")
             let result = try decoder.decode(CleanResult.self, from: try await runEngine(arguments: ["uninstall", "--ids", ids, "--json"]))
+            let appIsGone = app.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
             // Whatever failed after the app was gone is now a pending item on the list.
-            if result.failedCount == 0 || app.map({ !FileManager.default.fileExists(atPath: $0.path) }) ?? false {
+            if result.failedCount == 0 || appIsGone {
                 uninstallPlan = nil
             }
             await loadApps()
@@ -69,7 +70,7 @@ extension PruneStore {
 
             let trashed = result.trashedBytes
             var message = result.cleanedCount > 0 ? l10n.movedToTrash(Formatters.bytes(trashed)) : nil
-            if let cask = app?.cask, uninstallPlan == nil {
+            if let cask = app?.cask, appIsGone {
                 message = [message, l10n.caskHint(cask)].compactMap { $0 }.joined(separator: " ")
             }
             if let failed = result.outcomes.first(where: { !$0.success }) {

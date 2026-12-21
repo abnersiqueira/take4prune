@@ -34,7 +34,7 @@
 
 - **Preselected:** the app and what is named after an identifier it declares. What only matches the app's name, or contains a git repository, is listed but left for you to check.
 - **Never removed:** `~/<app>` and `~/.<app>` folders, which often hold code, and services in `/Library`, which Finder would delete permanently. They are only shown.
-- **Always to the Trash:** Finder moves everything, so **Put Back** works and macOS asks for the password when an app belongs to the administrator. The app goes first: if it stays, so does its data. Whatever fails afterwards is kept under **Pending**.
+- **Always to the Trash:** Finder moves everything, so **Put Back** works and macOS asks for the password when an app belongs to the administrator. Only sandbox containers, which Finder may not touch, are moved directly, and that needs Full Disk Access. The app goes first: if it stays, so does its data. Whatever fails afterwards is kept under **Pending**.
 - **Leftovers from removed apps** are a guess, so nothing is preselected.
 - None of this is part of `Clean what's safe` or the daily auto-clean.
 
