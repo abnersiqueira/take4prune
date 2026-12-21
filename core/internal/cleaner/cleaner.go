@@ -123,7 +123,7 @@ func Execute(cfg model.Settings, report model.ScanReport, req model.CleanRequest
 	res.DiskAfter = platform.GetDiskInfo()
 
 	if !req.DryRun && len(res.Outcomes) > 0 {
-		appendAuditLog(res)
+		AppendAuditLog(res)
 	}
 	return res
 }
@@ -368,7 +368,8 @@ func saveWorktreePatch(cfg model.Settings, item model.CleanupItem) (patchPath st
 	return patchPath, git(f, "diff", "--cached", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "-U3", "--src-prefix=a/", "--dst-prefix=b/")
 }
 
-func appendAuditLog(res model.CleanResult) {
+// AppendAuditLog records a run in history.jsonl.
+func AppendAuditLog(res model.CleanResult) {
 	_ = os.MkdirAll(config.ConfigDir(), 0o755)
 	f, err := os.OpenFile(config.HistoryPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {

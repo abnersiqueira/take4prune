@@ -53,7 +53,7 @@ type Item struct {
 	Selected      bool   `json:"selected"`
 	NeedsPassword bool   `json:"needs_password,omitempty"`
 	Warning       string `json:"warning,omitempty"`
-	AppName       string `json:"app_name,omitempty"` // only for pending items
+	AppPath       string `json:"app_path,omitempty"` // only for pending items: the app they came from
 }
 
 // Plan is what the user sees before removing. App is nil for leftovers.
