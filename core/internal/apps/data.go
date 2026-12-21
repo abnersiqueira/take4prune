@@ -300,7 +300,7 @@ func (v *viewer) addRow(n node, name string) {
 		warnings = append(warnings, nameWarning(v.cfg))
 	}
 	if n.git {
-		warnings = append(warnings, v.cfg.Tr("Contém repositório git.", "Contains a git repository."))
+		warnings = append(warnings, gitFound(v.cfg))
 	}
 	if row.Database {
 		warnings = append(warnings, v.cfg.Tr("Banco de dados: pode conter conversas ou contas.", "Database: may contain conversations or accounts."))

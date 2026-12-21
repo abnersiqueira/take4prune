@@ -368,10 +368,16 @@ func usedSince(path string, cutoff time.Time, timeout time.Duration) bool {
 	return used
 }
 
-func gitWarning(cfg model.Settings, path string) string {
-	switch found, finished := hasGit(path, gitTimeout); {
+func gitFound(cfg model.Settings) string {
+	return cfg.Tr("Contém repositório git.", "Contains a git repository.")
+}
+
+func gitWarning(cfg model.Settings, path string) string { return gitWarningIn(cfg, path, gitTimeout) }
+
+func gitWarningIn(cfg model.Settings, path string, timeout time.Duration) string {
+	switch found, finished := hasGit(path, timeout); {
 	case found:
-		return cfg.Tr("Contém repositório git.", "Contains a git repository.")
+		return gitFound(cfg)
 	case !finished:
 		return cfg.Tr("Não deu para conferir se há repositório git.", "Could not check for git repositories.")
 	}
