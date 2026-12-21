@@ -259,3 +259,11 @@ func CanWrite(dir string) bool {
 	const writeOK = 2
 	return syscall.Access(dir, writeOK) == nil
 }
+
+// FileUsage returns how much of the disk a file occupies. It is less than its size for virtual disks.
+func FileUsage(info os.FileInfo) int64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return min(info.Size(), st.Blocks*512)
+	}
+	return info.Size()
+}

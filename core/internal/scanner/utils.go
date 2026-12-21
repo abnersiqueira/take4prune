@@ -29,7 +29,7 @@ func MakeItemID(cat model.CategoryID, key string) string {
 	return string(cat) + "_" + hex.EncodeToString(sum[:8])
 }
 
-// DirSize calculates total file size under root without following symlinks.
+// DirSize calculates how much the files under root occupy, without following symlinks.
 func DirSize(root string) int64 {
 	var total int64
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -41,7 +41,7 @@ func DirSize(root string) int64 {
 		}
 		if !d.IsDir() {
 			if info, err := d.Info(); err == nil {
-				total += info.Size()
+				total += platform.FileUsage(info)
 			}
 		}
 		return nil
@@ -67,7 +67,7 @@ func DirSizeBounded(root string, timeout time.Duration) int64 {
 		}
 		if !d.IsDir() {
 			if info, err := d.Info(); err == nil {
-				total += info.Size()
+				total += platform.FileUsage(info)
 			}
 		}
 		return nil

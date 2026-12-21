@@ -224,3 +224,6 @@ func OwnedByUser(path string) bool { return true }
 
 // CanWrite is only meaningful on macOS.
 func CanWrite(dir string) bool { return true }
+
+// FileUsage returns a file's size. Windows does not report what sparse files occupy here.
+func FileUsage(info os.FileInfo) int64 { return info.Size() }
