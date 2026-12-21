@@ -90,17 +90,19 @@ aplica, de cima para baixo:
 1. **Pasta conhecida** vira uma linha, com nome traduzido. A tabela é curta e só dá nomes:
    `OptGuideOnDeviceModel` (modelo de IA do Chrome), `Service Worker`, `IndexedDB`, `Cache`,
    `Code Cache`, `GPUCache` e `Extensions`.
-2. **Pasta de mídia:** 80% ou mais do espaço é foto, vídeo, áudio ou documento. Os arquivos dela
-   entram nas linhas por tipo. Bancos e arquivos de outro tipo que estejam ali ficam em "Outros".
+2. **Pasta de mídia:** tem 100 MB ou mais, e pelo menos 80% disso é foto, vídeo, áudio ou documento.
+   Os arquivos desses tipos entram nas linhas por tipo. Não se aplica à pasta de cima, a que o
+   PR #3 associa: ela mistura mídias com bancos e configurações.
 3. **Pasta comum:** se tem filhas ou arquivos com 100 MB ou mais, desce neles. Se não tem, vira uma
-   linha. A pasta de cima, a que o PR #3 associa, nunca vira uma linha única.
-4. **Arquivo de 100 MB ou mais** fora de pasta de mídia vira uma linha. Um SQLite leva junto os
-   arquivos `-wal`, `-shm` e `-journal`.
+   linha. Isso vale também para a pasta de cima de um app pequeno.
+4. **Arquivo de 100 MB ou mais** que não é mídia vira uma linha, mesmo dentro de pasta de mídia. Um
+   SQLite leva junto os arquivos `-wal`, `-shm` e `-journal`.
 5. O que sobra é somado em **Outros**, sem opção de apagar, para o total sempre fechar.
 
-A regra 2 existe porque apagar por extensão no app inteiro quebraria programas: as extensões do
-Chrome são cheias de `.png`. Um protótipo só de leitura confirmou as regras com OrbStack, Chrome,
-Orca, Conductor, Spark e Gravador, de 1 a 10 linhas por app e até 3,3 s de leitura.
+A regra 2 olha a pasta, e não só a extensão, porque apagar por extensão no app inteiro quebraria programas: as extensões do
+Chrome são cheias de `.png`. Um protótipo só de leitura mostrou que a divisão funciona com OrbStack, Chrome,
+Orca, Conductor e Gravador: de 1 a 10 linhas por app e até 3,3 s de leitura. No Spark ele juntou tudo em uma
+linha, o que levou à exceção da pasta de cima; essa correção ainda não foi medida.
 
 Avisos na linha: banco de dados, disco virtual (`.raw`, `.img`, `.qcow2`, `.vmdk`), repositório git e
 associação só pelo nome.
