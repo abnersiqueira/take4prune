@@ -158,7 +158,7 @@ func TestAppWithoutData(t *testing.T) {
 func TestDataMatchedByNameSaysSo(t *testing.T) {
 	_, view := rowsOf(t, en, map[string]int{"Application Support/orca/m/v.mp4": 5000, "Application Support/orca/big": 2000})
 	for _, r := range view.Rows {
-		if !strings.Contains(r.Warning, "name only") {
+		if !r.ByName {
 			t.Errorf("no warning: %+v", r)
 		}
 	}

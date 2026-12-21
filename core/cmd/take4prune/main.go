@@ -33,6 +33,8 @@ func main() {
 		cmdLeftovers(os.Args[2:])
 	case "uninstall":
 		cmdUninstall(os.Args[2:])
+	case "data":
+		cmdData(os.Args[2:])
 	case "history":
 		cmdHistory(os.Args[2:])
 	case "exclude":
@@ -59,9 +61,10 @@ Usage:
   take4prune scan [--json] [--category <id>]
   take4prune clean --safe [--dry-run] [--fresh] [--json]
   take4prune clean --ids <id1,id2,...> [--dry-run] [--json]
-  take4prune apps [--app <path>] [--json]            (macOS)
+  take4prune apps [--app <path> [--data]] [--json]   (macOS)
   take4prune leftovers [--json]                      (macOS)
   take4prune uninstall --ids <id1,id2,...> [--dry-run] [--json]  (macOS)
+  take4prune data --ids <id1,id2@days,...> [--dry-run] [--json]  (macOS)
   take4prune history [--json] [--limit <n>]
   take4prune exclude --add <path> | --remove <path> | --list
   take4prune status [--json]

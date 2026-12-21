@@ -49,7 +49,7 @@ func TestPendingDropsWhatNoLongerApplies(t *testing.T) {
 	}
 }
 
-func TestSafeCleanNeverSeesUninstallItems(t *testing.T) {
+func TestSafeCleanNeverSeesAppItems(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	data := put(t, filepath.Join(home, "Library", "Caches", "com.x.orca"), "x")
@@ -60,19 +60,22 @@ func TestSafeCleanNeverSeesUninstallItems(t *testing.T) {
 	if err := SavePending([]Item{item}); err != nil {
 		t.Fatal(err)
 	}
+	if err := SaveData(DataView{Rows: []DataRow{{ID: "app_2", Kind: RowFolder, Path: data}}}); err != nil {
+		t.Fatal(err)
+	}
 
 	res := cleaner.Execute(model.Settings{}, model.ScanReport{}, model.CleanRequest{SafeOnly: true})
 
 	if len(res.Outcomes) != 0 || !exists(data) {
-		t.Fatalf("the safe clean touched an uninstall item: %+v", res)
+		t.Fatalf("the safe clean touched an app item: %+v", res)
 	}
 	files, err := os.ReadDir(config.ConfigDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if !strings.HasPrefix(f.Name(), "uninstall_") {
-			t.Errorf("unexpected file %s: uninstall data must stay out of the scan files", f.Name())
+		if !strings.HasPrefix(f.Name(), "uninstall_") && f.Name() != "app_data.json" {
+			t.Errorf("unexpected file %s: app data must stay out of the scan files", f.Name())
 		}
 	}
 }

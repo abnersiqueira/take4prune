@@ -54,6 +54,7 @@ type DataRow struct {
 	Amount
 	Older      map[int]Amount `json:"older,omitempty"` // media only: what is older than each of mediaAges
 	Warning    string         `json:"warning,omitempty"`
+	ByName     bool           `json:"by_name,omitempty"` // only matches the app's name: a guess
 	Database   bool           `json:"database,omitempty"`
 	Unreadable bool           `json:"unreadable,omitempty"`
 }
@@ -282,7 +283,7 @@ func (v *viewer) split(n node, top bool) {
 }
 
 func (v *viewer) addRow(n node, name string) {
-	row := DataRow{ID: itemID(n.path), Kind: RowFile, Name: name, Path: n.path, Amount: Amount{SizeBytes: n.size}}
+	row := DataRow{ID: itemID(n.path), Kind: RowFile, Name: name, Path: n.path, ByName: v.item.Match == MatchName, Amount: Amount{SizeBytes: n.size}}
 	if n.dir {
 		row.Kind = RowFolder
 	}
@@ -296,9 +297,6 @@ func (v *viewer) addRow(n node, name string) {
 	// Caches hold databases too, but nothing the user would miss.
 	row.Database = n.database && v.item.Folder != "Caches" && name != "Cache" || filepath.Base(n.path) == "IndexedDB"
 	var warnings []string
-	if v.item.Match == MatchName {
-		warnings = append(warnings, nameWarning(v.cfg))
-	}
 	if n.git {
 		warnings = append(warnings, gitFound(v.cfg))
 	}
@@ -337,10 +335,6 @@ func (v *viewer) bigFiles(n node) (total int64) {
 	return total
 }
 
-func nameWarning(cfg model.Settings) string {
-	return cfg.Tr("Associado só pelo nome. Confira antes.", "Matched by name only. Check it first.")
-}
-
 // InspectData splits an app's data into rows. Nothing is preselected.
 func InspectData(r Roots, cfg model.Settings, appPath string, now time.Time) (DataView, error) {
 	apps := Discover(r)
@@ -375,10 +369,7 @@ func InspectData(r Roots, cfg model.Settings, appPath string, now time.Time) (Da
 	view.App.SizeBytes += scanner.DirSizeBounded(view.App.Path, sizeTimeout)
 
 	for kind, t := range v.media {
-		row := DataRow{ID: itemID(string(kind) + ":" + view.App.Path), Kind: kind, Name: mediaName(cfg, kind), Amount: t.Amount, Older: t.older}
-		if v.byName {
-			row.Warning = nameWarning(cfg)
-		}
+		row := DataRow{ID: itemID(string(kind) + ":" + view.App.Path), Kind: kind, Name: mediaName(cfg, kind), Amount: t.Amount, Older: t.older, ByName: v.byName}
 		view.Rows = append(view.Rows, row)
 	}
 	slices.SortFunc(view.Rows, func(a, b DataRow) int {
