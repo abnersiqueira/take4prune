@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 // Pick is a row the user chose. OlderThan, in days, limits media; 0 means all of it.

@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/take4/take4prune/internal/platform"
-	"github.com/take4/take4prune/internal/scanner"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/scanner"
 )
 
 type Match string

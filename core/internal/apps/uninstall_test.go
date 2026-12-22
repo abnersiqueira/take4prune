@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 // fakeMac records what Uninstall asks for and moves files into a folder that plays the Trash.

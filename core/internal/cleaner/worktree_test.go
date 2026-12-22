@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
-	"github.com/take4/take4prune/internal/scanner"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/scanner"
 )
 
 // sandbox is a temporary HOME with a repository already pushed to a local bare remote.
@@ -518,6 +518,24 @@ func TestCacheWithLocalHistoryIsNeverSafe(t *testing.T) {
 	cat.Items[0].Action = model.ActionDeletePath
 	if out := s.clean(model.ScanReport{Categories: []model.CategoryReport{cat}}, true); out.Success || !exists(cache) {
 		t.Errorf("an old scan deleted the Local History: %+v", out)
+	}
+}
+
+func TestCacheThatMayHoldUserDataIsNeverSafe(t *testing.T) {
+	s := newSandbox(t)
+	if len(platform.ReviewCacheDirs()) == 0 {
+		t.Skip("no such folder on this system")
+	}
+	dir := filepath.Join(platform.ReviewCacheDirs()[0], "bundle")
+	s.write(filepath.Join(dir, "sessions.img"), strings.Repeat("s", 6*1024*1024))
+	cat := scanner.ScanAppCaches(s.cfg)
+	if len(cat.Items) != 1 || cat.Items[0].Safety != model.SafetyReview || cat.Items[0].Action != model.ActionTrashPath {
+		t.Fatalf("expected one review item that can go to the Trash, got %+v", cat.Items)
+	}
+	cat.Items[0].Safety = model.SafetySafe
+	cat.Items[0].Action = model.ActionDeletePath
+	if out := s.clean(model.ScanReport{Categories: []model.CategoryReport{cat}}, true); out.Success || !exists(dir) {
+		t.Errorf("an old scan deleted user data: %+v", out)
 	}
 }
 

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
-	"github.com/take4/take4prune/internal/scanner"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/scanner"
 )
 
 // ErrStalePlan means the selection no longer matches what the user was shown.

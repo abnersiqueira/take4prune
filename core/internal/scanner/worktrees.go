@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 type agentWorktreeRoot struct {
@@ -385,6 +385,9 @@ func NotSafeNow(cfg model.Settings, item model.CleanupItem) string {
 	case model.CatAppCaches:
 		if hasLocalHistory(item.Path) {
 			return cfg.Tr("contém o Histórico Local da IDE", "it contains the IDE's Local History")
+		}
+		if IsExcluded(item.Path, platform.ReviewCacheDirs()) {
+			return cfg.Tr("pode guardar dados seus", "it may hold your data")
 		}
 	case model.CatDocker:
 		if item.ID == MakeItemID(model.CatDocker, "docker:containers") {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 // ScanOldProjects finds top-level project repositories untouched for >= OldProjectDays (default 90 days).

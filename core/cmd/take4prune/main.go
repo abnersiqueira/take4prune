@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/cleaner"
-	"github.com/take4/take4prune/internal/config"
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
-	"github.com/take4/take4prune/internal/scanner"
+	"github.com/abnersiqueira/take4prune/core/internal/cleaner"
+	"github.com/abnersiqueira/take4prune/core/internal/config"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/scanner"
 )
 
 func main() {

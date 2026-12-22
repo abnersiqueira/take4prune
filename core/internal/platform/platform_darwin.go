@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 // GetDiskInfo returns disk space stats for the root volume on macOS.
@@ -107,6 +107,11 @@ func AppCacheDir() string {
 	return filepath.Join(HomeDir(), "Library", "Caches")
 }
 
+// ReviewCacheDirs lists cache folders that may hold the user's data, so nothing in them is ever safe.
+func ReviewCacheDirs() []string {
+	return []string{filepath.Join(HomeDir(), "Library", "Application Support", "Claude", "vm_bundles")}
+}
+
 // ExtraAppCacheTargets returns high-impact macOS developer app caches outside ~/Library/Caches.
 func ExtraAppCacheTargets() []CacheTarget {
 	home := HomeDir()
@@ -139,9 +144,9 @@ func ExtraAppCacheTargets() []CacheTarget {
 			Name:       "Claude desktop VM bundles",
 			Subtitle:   "Cached VM images",
 			Path:       filepath.Join(home, "Library", "Application Support", "Claude", "vm_bundles"),
-			Safety:     model.SafetySafe,
+			Safety:     model.SafetyReview,
 			Reason:     "Cached virtual machine bundles for Claude desktop.",
-			Recreation: "Claude recreates or re-downloads the bundle when needed.",
+			Recreation: "Claude downloads the images again, but session data kept inside them may be lost.",
 		},
 		{
 			Name:       "User diagnostic logs",
