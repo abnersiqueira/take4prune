@@ -1,34 +1,102 @@
+<div align="center">
+
+<img src="apps/macos/Resources/AppIcon-source.jpg" alt="Take4Prune icon" width="128">
+
 # Take4Prune
 
-**Take4Prune** is an ultra-lightweight, open & free developer disk cleaner for **macOS (v1 native Menu Bar app + CLI)**, **Linux**, and **Windows** — engineered for developers running tight on disk space.
+**A disk cleaner for developers that tells what can be rebuilt from what needs your review.**
 
-## Architecture
+macOS menu bar app and CLI · Experimental CLI for Linux and Windows
 
-- **`core/` (Go, zero external dependencies):** Fast concurrent disk scanning & safety-hardened cleaning engine compiling natively for macOS (`arm64`/`amd64`), Linux (`arm64`/`amd64`), and Windows (`amd64`), with OS-specific adapters (`platform_darwin.go`, `platform_linux.go`, `platform_windows.go`).
-- **`apps/macos/` (SwiftUI + AppKit, macOS 14+):** Native menu bar popover app (`LSUIElement = true`, dark glass UI, ~6 MB total bundle — no 300 MB Electron bloat!).
+[Quick start](#quick-start) · [What it cleans](#what-it-cleans) · [Safety](#safety) · [CLI](#cli) · [Settings](#settings) · [Development](#development)
 
-## 16 Disk Cleanup Categories
+</div>
 
-| # | Category | Default Safety | Details |
-|---|----------|---------------|---------|
-| 1 | **Agent worktrees** | Safe (clean, pushed and idle for 7 days) / Review (anything else, standalone repositories, or any doubt about the git state) | Claude Code, Codex, Cursor, Conductor, T3, Orca, Antigravity (1- & 2-level layouts). Review items are removed after a `.patch` backup of changes and untracked files. |
-| 2 | **App caches** | Safe / Review (JetBrains and Android Studio caches with Local History) | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Claude VM bundles, Logs. |
-| 3 | **Electron & browser caches** | Safe | `Code Cache`, `GPUCache`, and Service Worker caches for Slack, Discord, Figma, Spotify, Notion, Linear, Teams, WhatsApp, Obsidian, Cursor, VS Code. |
-| 4 | **Large files** | Review | Files ≥ 250 MB in Downloads, Desktop, Documents, Movies. |
-| 5 | **Old installers** | Review | Forgotten `.dmg`, `.pkg`, `.iso`, `.msi`, `.AppImage`, `.deb`, `.rpm` in Downloads/Desktop older than 7 days. |
-| 6 | **Package caches** | Safe (Maven: Review) | Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Go modcache, CocoaPods, Gradle, Maven. |
-| 7 | **Dev runtimes & browsers** | Safe (caches & idle `.venv`) / Review (old NVM Node, `.venv` with a git repository inside) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. |
-| 8 | **Docker** | Safe (build cache) / Review (stopped containers, images, volumes) | Respects configurable `buildxKeepGB`. |
-| 9 | **Idle `node_modules`** | Safe / Review (with a git repository inside) | Only inside projects untouched for ≥ 14 days (configurable). Active projects are never touched. |
-| 10 | **Build output** | Safe / Review (with a git repository inside; `dist` or `build` with files git does not ignore, or outside git) | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
-| 11 | **Xcode** *(macOS)* | Safe (DerivedData, Sim caches, DeviceSupport, unavailable sims) / Review (Archives) | Full macOS Xcode storage hygiene. |
-| 12 | **Time Machine snapshots** *(macOS)* | Review | Lists local APFS snapshots holding System Data space and thins safely via `tmutil thinlocalsnapshots`. |
-| 13 | **Git debris** | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc`, keeping git's default grace period for unreachable objects. |
-| 14 | **Old projects** | Review | Software repos untouched for ≥ 90 days. |
-| 15 | **Local AI models** | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
-| 16 | **Trash** | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. Emptied only on request (**Empty Trash** on the macOS main screen), permanently. |
+Agent worktrees, `node_modules`, build output, Docker layers and package caches pile up quickly. Take4Prune finds them and sorts every item into one of two groups:
 
-## Apps (macOS)
+- **Safe:** tools can recreate it, or git confirms nothing would be lost. **Clean what's safe** removes all of these at once.
+- **Review:** it may hold your work or be slow to get back. It is only removed when you choose it.
+
+## Features
+
+- **16 cleanup categories**, scanned concurrently.
+- **Apps (macOS):** uninstall apps with their data, or delete only parts of that data.
+- **What grew?** compares each scan with an earlier one.
+- **Daily safe auto-clean (macOS)**, off by default.
+- **Low-disk alerts, launch at login and a configurable menu bar counter** in the macOS app.
+- **History** of every clean, with the total reclaimed.
+- **Ignore list** for paths the scans should skip.
+- **Small and native:** SwiftUI and Go, with no third-party dependencies. The app is about 8 MB.
+- **English and Brazilian Portuguese** in the macOS app.
+
+## Quick start
+
+There are no prebuilt downloads yet, so build from source. You need Go 1.24 or later and, for the macOS app, macOS 14 or later with the Xcode Command Line Tools.
+
+```bash
+git clone https://github.com/abnersiqueira/take4prune.git
+cd take4prune
+```
+
+### macOS app
+
+```bash
+make macos
+open dist/Take4Prune.app
+```
+
+Take4Prune opens in the menu bar, not in the Dock. Grant it **Full Disk Access** in System Settings so it can read the Trash and remove app sandbox containers.
+
+### CLI
+
+```bash
+make cli-all
+```
+
+This builds every platform into `dist/cli/`.
+
+> [!WARNING]
+> Linux and Windows support is experimental: those binaries compile, but have not been tested on real machines. Always start with `--dry-run`.
+
+
+| System | Binary |
+|---|---|
+| macOS, Apple silicon | `take4prune-darwin-arm64` |
+| macOS, Intel | `take4prune-darwin-amd64` |
+| Linux | `take4prune-linux-amd64`, `take4prune-linux-arm64` |
+| Windows | `take4prune-windows-amd64.exe` |
+
+Copy yours to a folder in your `PATH` as `take4prune`, then preview a clean:
+
+```bash
+take4prune scan
+take4prune clean --safe --dry-run
+```
+
+## What it cleans
+
+The periods and sizes below are defaults; most can be changed in [Settings](#settings).
+
+| Category | `--category` ID | Classification | What it covers |
+|---|---|---|---|
+| **Agent worktrees** | `worktrees` | Safe (clean, pushed and idle for 7 days) / Review (anything else, standalone repositories, or any doubt about the git state) | Claude Code, Codex, Cursor, Conductor, T3, Orca, Antigravity (1- & 2-level layouts). Review items are removed after a `.patch` backup of changes and untracked files. |
+| **App caches** | `app_caches` | Safe / Review (JetBrains and Android Studio caches with Local History, Claude VM bundles, and everything in the Windows `%TEMP%`) | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Claude VM bundles, Logs. |
+| **Electron & browser caches** | `electron_caches` | Safe | `Code Cache`, `GPUCache`, and Service Worker caches for Slack, Discord, Figma, Spotify, Notion, Linear, Teams, WhatsApp, Obsidian, Cursor, VS Code. |
+| **Large files** | `large_files` | Review | Files ≥ 250 MB in Downloads, Desktop, Documents, Movies. |
+| **Old installers** | `installers` | Review | Forgotten `.dmg`, `.pkg`, `.iso`, `.msi`, `.AppImage`, `.deb`, `.rpm` in Downloads/Desktop older than 7 days. |
+| **Package caches** | `package_caches` | Safe (Maven: Review) | Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Go modcache, CocoaPods, Gradle, Maven. |
+| **Dev runtimes & browsers** | `dev_runtimes` | Safe (caches & idle `.venv`) / Review (old NVM Node, `.venv` with a git repository inside) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. |
+| **Docker** | `docker` | Safe (build cache) / Review (stopped containers, images, volumes) | Unused build cache, stopped containers, images and volumes. Keeps 2 GB of recent build cache (`buildx_keep_gb`). |
+| **Idle `node_modules`** | `node_modules` | Safe / Review (with a git repository inside) | Only inside projects untouched for ≥ 14 days (configurable). Active projects are never touched. |
+| **Build output** | `build_output` | Safe / Review (with a git repository inside; `dist` or `build` with files git does not ignore, or outside git) | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
+| **Xcode** *(macOS)* | `xcode` | Safe (DerivedData, Sim caches, DeviceSupport, unavailable sims) / Review (Archives) | DerivedData, Simulator caches, iOS DeviceSupport, Archives and simulators whose runtime is gone. |
+| **Time Machine snapshots** *(macOS)* | `tm_snapshots` | Review | Lists local APFS snapshots holding System Data space and thins them via `tmutil thinlocalsnapshots`. The size shown is an estimate. |
+| **Git debris** | `git_debris` | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc`, keeping git's default grace period for unreachable objects. |
+| **Old projects** | `old_projects` | Review | Software repos untouched for ≥ 90 days. |
+| **Local AI models** | `ai_models` | Review | Ollama, Hugging Face Hub snapshots, LM Studio models. |
+| **Trash** | `trash` | Review | System Trash / FreeDesktop Trash / Windows Recycle Bin. Emptied only on request (**Empty Trash** on the macOS main screen), permanently. |
+
+## Managing apps (macOS)
 
 **Apps**, on the main screen, lists the apps in `/Applications` and `~/Applications` with the size of the app and its data in `~/Library`. The total includes data that only matches the app's name, and says so.
 
@@ -51,56 +119,90 @@ Shows what an app's data is made of and deletes the parts you choose. Nothing is
 - **Leftovers from removed apps** are a guess, so nothing is preselected.
 - Nothing on this screen is part of `Clean what's safe` or the daily auto-clean.
 
-## v0.2.0 Highlights
-- **Launch at Login** (`SMAppService.mainApp`) + **Daily Safe Auto-Clean** (`LaunchAgent` + background timer)
-- **Native Low-Disk Alerts** (`UNUserNotificationCenter` + menu bar warning indicator when free space drops below threshold)
-- **Growth Radar ("What grew?")** comparing scans against baseline
-- **History & Total Reclaimed** dashboard reading `~/.take4prune/history.jsonl`
-- **1-Click Ignore (`exclude_paths`)** on any item + management in Settings
-- **Bilingual UI (PT-BR / EN)** + configurable Menu Bar counter (`Safe` / `Total` / `Free`)
+## Safety
 
-## Safety Guarantees
-
-1. **Strict Safe vs Review separation:** `Clean what's safe` only touches regeneratable caches and idle dependencies — never user files, never dirty worktrees, never AI models, never Trash.
+1. **Strict Safe vs Review separation:** `Clean what's safe` only removes caches, logs, idle dependencies, build output and clean, pushed, idle worktrees, and compacts git objects — never user files, never dirty worktrees, never AI models, never Trash.
 2. **Checked again before removal:** Scans can be old, so right before deleting something marked safe, the engine checks again that it holds no work of yours. If in doubt, it stays and the reason is shown.
 3. **Automatic `.patch` backup:** Removing a worktree with changes or untracked files first saves them to a `.patch` file in `~/.take4prune/patches/`; if the backup fails or would be incomplete, nothing is removed. A folder git cannot read is removed without a patch, and git-ignored files are never in it. The repository still lists a removed worktree; run `git worktree prune` to release its branch, but first create a branch for any commits made on a detached HEAD.
-4. **Trash is optional:** What you choose to remove is deleted permanently, after a confirmation. Turn on **Move to Trash instead of deleting** in Settings (`use_trash`) to send review items and uninstalled apps to the Trash / Recycle Bin.
+4. **Trash is optional:** What you choose to remove is deleted permanently: the app asks for confirmation first, the CLI does not. Turn on **Move to Trash instead of deleting** in Settings (`use_trash`) to send review items and uninstalled apps to the Trash / Recycle Bin.
 5. **Hardcoded path guardrails:** Refuses to operate on `/`, `$HOME`, `/System`, `/Applications`, `/Library`, `~/Desktop`, `~/Documents`, `~/Downloads`, etc.
 6. **Audit log:** Every clean operation is recorded in `~/.take4prune/history.jsonl`.
 
-## Build & Run
+## CLI
 
-### macOS App (v1)
 ```bash
-make macos
-open dist/Take4Prune.app
+# Scan
+take4prune scan
+take4prune scan --category docker
+take4prune scan --json                      # includes the item IDs
+
+# Clean
+take4prune clean --safe --dry-run           # preview
+take4prune clean --safe
+take4prune clean --safe --fresh             # scan again first
+take4prune clean --ids <id1,id2> --dry-run
+
+# Ignore list, history and state
+take4prune exclude --add ~/Projects/keep-me
+take4prune exclude --remove ~/Projects/keep-me
+take4prune history
+take4prune status
+take4prune settings                         # print the current settings
 ```
 
-### Cross-platform CLI binaries (macOS, Linux, Windows)
+`clean` uses the last full scan unless you pass `--fresh`. A scan with `--category` is not saved, so take IDs from a full `scan --json`.
+
+On macOS, the CLI also manages apps:
+
 ```bash
-make cli-all
+# Uninstall. The IDs come from the last `apps --app` or `leftovers`.
+take4prune apps
+take4prune apps --app "/Applications/Some App.app"
+take4prune leftovers
+take4prune uninstall --ids <id1,id2> --dry-run
+
+# Delete parts of an app's data. The IDs come from the last `apps --app --data`.
+# `id@90` only takes media older than 90 days.
+take4prune apps --app "/Applications/Some App.app" --data
+take4prune data --ids <id1,id2@90> --dry-run
 ```
 
-### CLI Usage
+Remove `--dry-run` to delete for real. The CLI does not ask for confirmation.
+
+## Settings
+
+The macOS app has a Settings screen. Every system reads the same options from `~/.take4prune/settings.json`; anything you leave out uses its default.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `scan_roots` | Common folders that exist, such as `~/Projects`, `~/Developer` and `~/Documents` | Where to look for projects |
+| `exclude_paths` | None | Paths the scans skip. App data in them is not offered under **Apps** either |
+| `worktree_auto_days` | `7` | Idle days before a worktree can be safe |
+| `idle_project_days` | `14` | Idle days before dependencies and build output are offered |
+| `old_project_days` | `90` | Idle days before a project counts as old |
+| `installer_old_days` | `7` | Age before an installer is offered |
+| `large_file_min_mb` | `250` | Minimum size of a large file |
+| `buildx_keep_gb` | `2` | Docker build cache to keep |
+| `use_trash` | `false` | Move what you choose to the Trash instead of deleting it |
+| `patch_backup_dir` | `~/.take4prune/patches` | Where worktree backups go |
+
+Turn the daily auto-clean on in the macOS app, which also installs its background job; editing the file alone does not.
+
+## Development
+
 ```bash
-./build/take4prune scan
-./build/take4prune scan --json
-./build/take4prune clean --safe --dry-run
-./build/take4prune clean --safe
-./build/take4prune status
-
-# macOS: uninstall apps. The IDs come from the last `apps --app` or `leftovers`.
-./build/take4prune apps
-./build/take4prune apps --app "/Applications/Some App.app"
-./build/take4prune leftovers
-./build/take4prune uninstall --ids <id1,id2> --dry-run
-
-# macOS: what an app's data is made of. The IDs come from the last `apps --app --data`.
-./build/take4prune apps --app "/Applications/Some App.app" --data
-./build/take4prune data --ids <id1,id2@90> --dry-run
+make test       # Go tests
+make run-macos  # build and open the macOS app
+make clean      # remove build/ and dist/
 ```
 
-### Tests
-```bash
-make test
-```
+| Path | Contents |
+|---|---|
+| `core/` | Go engine and CLI: scanners, cleaner, app management and per-system adapters |
+| `apps/macos/` | SwiftUI and AppKit menu bar app, which runs the Go engine bundled inside it |
+| `scripts/` | macOS app packaging and icon generation |
+| `docs/superpowers/` | Design documents and plans, in Portuguese |
+
+## License
+
+[MIT](LICENSE)

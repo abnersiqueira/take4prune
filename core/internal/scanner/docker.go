@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 type dockerDFEntry struct {

@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 // ScanXcode inspects macOS Xcode caches, DerivedData, Simulator caches, Archives, and unavailable simulators.

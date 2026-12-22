@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/take4/take4prune/internal/config"
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/config"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 // ReadHistory aggregates past clean runs from history.jsonl (newest first, up to maxRecent).

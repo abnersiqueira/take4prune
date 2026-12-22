@@ -5,8 +5,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 // ScanTrash measures items currently sitting in the OS Trash / Recycle Bin.

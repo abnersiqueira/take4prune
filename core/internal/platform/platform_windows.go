@@ -12,7 +12,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 var (
@@ -108,8 +108,13 @@ func AppCacheDir() string {
 	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Temp")
 }
 
+// ReviewCacheDirs lists cache folders that may hold the user's data, so nothing in them is ever safe.
+// Programs also keep open work and recovery files in Temp.
+func ReviewCacheDirs() []string {
+	return []string{AppCacheDir(), filepath.Join(os.Getenv("LOCALAPPDATA"), "Temp")}
+}
+
 func ExtraAppCacheTargets() []CacheTarget {
-	localAppData := os.Getenv("LOCALAPPDATA")
 	appData := os.Getenv("APPDATA")
 	return []CacheTarget{
 		{
@@ -127,14 +132,6 @@ func ExtraAppCacheTargets() []CacheTarget {
 			Safety:     model.SafetySafe,
 			Reason:     "Old downloaded Cursor VSIX bundles.",
 			Recreation: "Cursor downloads extensions again when needed.",
-		},
-		{
-			Name:       "Windows User Temp",
-			Subtitle:   "%LOCALAPPDATA%\\Temp",
-			Path:       filepath.Join(localAppData, "Temp"),
-			Safety:     model.SafetySafe,
-			Reason:     "Temporary files left behind by installers and apps.",
-			Recreation: "Apps recreate temp files as needed.",
 		},
 	}
 }

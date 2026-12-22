@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/apps"
-	"github.com/take4/take4prune/internal/cleaner"
-	"github.com/take4/take4prune/internal/config"
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/apps"
+	"github.com/abnersiqueira/take4prune/core/internal/cleaner"
+	"github.com/abnersiqueira/take4prune/core/internal/config"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 func requireMac(command string) {

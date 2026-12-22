@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 // ScanLargeFiles locates large user files (>= LargeFileMinMB) in Downloads, Desktop, Documents, Movies.

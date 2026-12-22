@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
 )
 
 // GetDiskInfo returns disk space stats for the user's home mount on Linux.
@@ -110,6 +110,9 @@ func AppCacheDir() string {
 	}
 	return filepath.Join(HomeDir(), ".cache")
 }
+
+// ReviewCacheDirs lists cache folders that may hold the user's data, so nothing in them is ever safe.
+func ReviewCacheDirs() []string { return nil }
 
 func ExtraAppCacheTargets() []CacheTarget {
 	home := HomeDir()

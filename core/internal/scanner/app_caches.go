@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/take4/take4prune/internal/model"
-	"github.com/take4/take4prune/internal/platform"
+	"github.com/abnersiqueira/take4prune/core/internal/model"
+	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 // ScanAppCaches discovers safe application caches across macOS, Linux, and Windows.
@@ -75,6 +75,11 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 				recreation = cfg.Tr(
 					"Contém o Histórico Local da IDE, que pode ter a única cópia de código não salvo em commit.",
 					"Contains the IDE's Local History, maybe the only copy of uncommitted code.")
+			} else if IsExcluded(fullPath, platform.ReviewCacheDirs()) {
+				safety, action = model.SafetyReview, model.ActionTrashPath
+				recreation = cfg.Tr(
+					"Pode ter trabalho aberto ou arquivos de recuperação de algum programa.",
+					"May hold a program's open work or recovery files.")
 			}
 
 			cat.Items = append(cat.Items, model.CleanupItem{
@@ -105,6 +110,10 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 		if size < 5*1024*1024 {
 			continue
 		}
+		action := model.ActionDeletePath
+		if target.Safety == model.SafetyReview {
+			action = model.ActionTrashPath
+		}
 		cat.Items = append(cat.Items, model.CleanupItem{
 			ID:         MakeItemID(model.CatAppCaches, target.Path),
 			CategoryID: model.CatAppCaches,
@@ -113,7 +122,7 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 			Path:       target.Path,
 			SizeBytes:  size,
 			Safety:     target.Safety,
-			Action:     model.ActionDeletePath,
+			Action:     action,
 			Reason:     target.Reason,
 			Recreation: target.Recreation,
 		})

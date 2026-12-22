@@ -1,3 +1,3 @@
-module github.com/take4/take4prune
+module github.com/abnersiqueira/take4prune/core
 
 go 1.24
