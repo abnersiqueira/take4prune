@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ var allowedBinaries = map[string]bool{
 	"brew":   true,
 	"npm":    true,
 	"tmutil": true,
+	"colima": true,
 }
 
 // maxRemainingListed keeps a history.jsonl line well below ReadHistory's line limit.
@@ -108,8 +110,21 @@ func Execute(cfg model.Settings, report model.ScanReport, req model.CleanRequest
 		}
 	}
 
-	for _, item := range targets {
+	// What is inside another target goes first, so each one reports only what it freed.
+	slices.SortStableFunc(targets, func(a, b model.CleanupItem) int { return len(b.Path) - len(a.Path) })
+	trim := trimAfterDocker(cfg, targets, req.DryRun)
+	done := make([]model.CleanItemOutcome, 0, len(targets))
+	for i, item := range targets {
 		outcome := cleanItem(cfg, item, req.DryRun)
+		for j, inner := range targets[:i] {
+			if outcome.Success && scanner.Covers(item, inner) {
+				outcome.ReclaimedBytes = max(outcome.ReclaimedBytes-done[j].ReclaimedBytes, 0)
+			}
+		}
+		done = append(done, outcome)
+	}
+	trim(done)
+	for _, outcome := range done {
 		res.Outcomes = append(res.Outcomes, outcome)
 		res.ReclaimedBytes += outcome.ReclaimedBytes // partial failures also free space
 		if outcome.Success {
@@ -148,6 +163,15 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 			out.Error = fmt.Sprintf(cfg.Tr("%s: deixou de ser seguro e nada foi removido (%s)", "%s: no longer safe, nothing was removed (%s)"), item.Name, why)
 			return out
 		}
+	}
+
+	if item.Safety != model.SafetySafe || item.Kind != "" {
+		now, why := scanner.ReviewNow(cfg, item)
+		if why != "" {
+			out.Error = fmt.Sprintf(cfg.Tr("%s: nada foi removido (%s)", "%s: nothing was removed (%s)"), item.Name, why)
+			return out
+		}
+		item = now
 	}
 
 	if dryRun {
@@ -191,6 +215,29 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 		out.Success = true
 		out.TrashedTo = dest
 		out.ReclaimedBytes = item.SizeBytes
+
+	case model.ActionTrashPaths:
+		for _, p := range item.Paths {
+			if err := ValidateTargetPath(p); err != nil {
+				out.Error = err.Error()
+				return out
+			}
+		}
+		for _, p := range item.Paths {
+			size := scanner.DirSize(p)
+			var err error
+			if cfg.UseTrash {
+				out.TrashedTo, err = platform.MoveToTrash(p)
+			} else {
+				err = safeDelete(p)
+			}
+			if err != nil {
+				out.Error = err.Error()
+				return out
+			}
+			out.ReclaimedBytes += size
+		}
+		out.Success = true
 
 	case model.ActionGitWorktree:
 		if err := ValidateTargetPath(item.Path); err != nil {
@@ -242,7 +289,7 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 			return out
 		}
 		bin := filepath.Base(item.Command[0])
-		if !allowedBinaries[bin] {
+		if !allowedBinaries[bin] || bin == "colima" && item.Kind == "" { // colima only runs what ReviewNow just built
 			out.Error = fmt.Sprintf("command binary not allowed: %s", bin)
 			return out
 		}
@@ -272,6 +319,57 @@ func cleanItem(cfg model.Settings, item model.CleanupItem, dryRun bool) model.Cl
 	}
 
 	return out
+}
+
+// trimAfterDocker measures the Colima VM before Docker frees space inside it. The function it returns gives
+// that space back to the system and replaces Docker's numbers with what the disk really gained.
+func trimAfterDocker(cfg model.Settings, targets []model.CleanupItem, dryRun bool) func([]model.CleanItemOutcome) {
+	isDocker := func(item model.CleanupItem) bool {
+		return item.Action == model.ActionCommand && len(item.Command) > 0 && item.Command[0] == "docker"
+	}
+	nothing := func([]model.CleanItemOutcome) {}
+	if dryRun || !slices.ContainsFunc(targets, isDocker) {
+		return nothing
+	}
+	vm := scanner.DockerVM()
+	if vm == nil {
+		return nothing
+	}
+	before := vm.Usage()
+	return func(done []model.CleanItemOutcome) {
+		var expected int64
+		var docker []int
+		for i, item := range targets {
+			if isDocker(item) && done[i].Success {
+				docker = append(docker, i)
+				expected += done[i].ReclaimedBytes
+			}
+		}
+		if len(docker) == 0 {
+			return
+		}
+		err := vm.Trim(before, expected)
+		gained := max(before-vm.Usage(), 0)
+		left := gained
+		for n, i := range docker {
+			share := left
+			if n < len(docker)-1 && expected > 0 {
+				share = int64(float64(gained) * float64(done[i].ReclaimedBytes) / float64(expected))
+			}
+			left -= share
+			done[i].ReclaimedBytes = share
+		}
+		last := &done[docker[len(docker)-1]]
+		if err != nil {
+			last.Note = fmt.Sprintf(cfg.Tr(
+				"O Docker foi limpo, mas o Colima não devolveu todo o espaço ao sistema: %v",
+				"Docker was cleaned, but Colima did not give all the space back to the system: %v"), err)
+		} else if gained < expected/2 {
+			last.Note = cfg.Tr(
+				"O Docker foi limpo, mas o Colima ainda não devolveu todo o espaço ao sistema.",
+				"Docker was cleaned, but Colima has not given all the space back to the system yet.")
+		}
+	}
 }
 
 // safeDelete removes a cache directory or clears contents of shared container directories.

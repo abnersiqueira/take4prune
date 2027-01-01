@@ -27,7 +27,7 @@ func ScanInstallers(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatInstallers,
 		Title:       "Old installers",
-		Description: "Downloaded .dmg, .pkg, .iso, and installer packages left behind in Downloads.",
+		Description: "Downloaded .dmg, .pkg, .iso, and installer packages left behind in Downloads, and older versions built with electron-builder.",
 		Icon:        "opticaldisc",
 		Order:       5,
 		Available:   true,
@@ -88,5 +88,6 @@ func ScanInstallers(cfg model.Settings) model.CategoryReport {
 		}
 	}
 
+	cat.Items = append(cat.Items, oldBuilderVersions(cfg)...)
 	return cat
 }

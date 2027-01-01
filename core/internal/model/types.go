@@ -20,6 +20,7 @@ type CleanActionType string
 const (
 	ActionDeletePath  CleanActionType = "delete_path"  // Safe cache deletion
 	ActionTrashPath   CleanActionType = "trash_path"   // The user's own files: deleted, or moved to the Trash with UseTrash
+	ActionTrashPaths  CleanActionType = "trash_paths"  // Like ActionTrashPath, for each of Paths
 	ActionGitWorktree CleanActionType = "git_worktree" // Remove if still safe; otherwise save patch if dirty, then as ActionTrashPath
 	ActionCommand     CleanActionType = "command"      // Run safe CLI prune command (e.g. docker, pnpm, xcrun, tmutil)
 	ActionEmptyTrash  CleanActionType = "empty_trash"  // Permanently empty OS Trash
@@ -48,6 +49,17 @@ const (
 	CatTrash          CategoryID = "trash"
 )
 
+// Targets lists every path the item removes.
+func (it CleanupItem) Targets() []string {
+	if len(it.Paths) > 0 {
+		return it.Paths
+	}
+	if it.Path == "" {
+		return nil
+	}
+	return []string{it.Path}
+}
+
 // CleanupItem represents a single scannable & cleanable target.
 type CleanupItem struct {
 	ID           string          `json:"id"`
@@ -55,6 +67,8 @@ type CleanupItem struct {
 	Name         string          `json:"name"`
 	Subtitle     string          `json:"subtitle"`
 	Path         string          `json:"path,omitempty"`
+	Paths        []string        `json:"paths,omitempty"` // Everything ActionTrashPaths removes; Path is one of them
+	Kind         string          `json:"kind,omitempty"`  // Set when the item must be found again before its removal
 	SizeBytes    int64           `json:"size_bytes"`
 	Safety       SafetyLevel     `json:"safety"`
 	Action       CleanActionType `json:"action"`
@@ -152,6 +166,7 @@ type CleanItemOutcome struct {
 	TrashedTo      string `json:"trashed_to,omitempty"`
 	TrashedBytes   int64  `json:"trashed_bytes,omitempty"` // in the Trash, so not reclaimed yet
 	Error          string `json:"error,omitempty"`
+	Note           string `json:"note,omitempty"`  // what the user should know about a success
 	Files          int    `json:"files,omitempty"` // how many went, when one item stands for many
 
 	Remaining      []RemainingItem `json:"remaining,omitempty"` // capped; RemainingCount is the full count

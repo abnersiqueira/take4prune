@@ -114,7 +114,7 @@ func AppCacheDir() string {
 // ReviewCacheDirs lists cache folders that may hold the user's data, so nothing in them is ever safe.
 func ReviewCacheDirs() []string { return nil }
 
-func ExtraAppCacheTargets() []CacheTarget {
+func ExtraAppCacheTargets(cfg model.Settings) []CacheTarget {
 	home := HomeDir()
 	return []CacheTarget{
 		{

@@ -22,18 +22,20 @@ func ScanDocker(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatDocker,
 		Title:       "Docker",
-		Description: "Build cache, unused images, stopped containers, and dangling volumes.",
+		Description: "Build cache, unused images, stopped containers, dangling volumes, and stopped Colima VMs.",
 		Icon:        "shippingbox",
 		Order:       5,
 		Available:   CommandExists("docker"),
 	}
 
+	cat.Items = colimaItems(cfg)
 	if !cat.Available {
 		cat.Note = "Docker CLI not found"
 		return cat
 	}
 
-	out, err := RunCommand(4*time.Second, "", "docker", "system", "df", "--format", "{{json .}}")
+	// Docker may take more than 10 seconds to measure everything the first time.
+	out, err := RunCommand(30*time.Second, "", "docker", "system", "df", "--format", "{{json .}}")
 	if err != nil {
 		cat.Note = "Docker daemon is not running"
 		return cat

@@ -2,7 +2,6 @@ package scanner
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,7 +18,7 @@ func ScanDevRuntimes(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
 		ID:          model.CatDevRuntimes,
 		Title:       "Dev runtimes & browsers",
-		Description: "Playwright/Puppeteer/Cypress binaries, idle Python .venv folders, and old Node versions.",
+		Description: "Playwright/Puppeteer/Cypress binaries, idle Python .venv folders, unused Android images, and old versions of Node and agent CLIs.",
 		Icon:        "terminal",
 		Order:       7,
 		Available:   true,
@@ -124,80 +123,54 @@ func ScanDevRuntimes(cfg model.Settings) model.CategoryReport {
 	}
 
 	// Idle Python .venv / venv folders inside ScanRoots
-	idleDays := cfg.IdleProjectDays
-	if idleDays <= 0 {
-		idleDays = 14
-	}
-	cutoff := time.Now().Add(-time.Duration(idleDays) * 24 * time.Hour)
-	deadline := time.Now().Add(4 * time.Second)
+	cutoff := idleLimit(cfg)
 	seen := map[string]bool{}
 
-	for _, root := range cfg.ScanRoots {
-		expanded := platform.ExpandPath(root)
-		if _, err := os.Stat(expanded); err != nil {
-			continue
+	walkProjectDirs(cfg, 4*time.Second, func(p, name string) error {
+		if name == ".git" || name == "node_modules" || name == "target" || name == "Library" {
+			return filepath.SkipDir
 		}
-		baseDepth := strings.Count(filepath.Clean(expanded), string(os.PathSeparator))
-
-		_ = filepath.WalkDir(expanded, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			if time.Now().After(deadline) {
-				return fs.SkipAll
-			}
-			if !d.IsDir() {
-				return nil
-			}
-			name := d.Name()
-			if name == ".git" || name == "node_modules" || name == "target" || name == "Library" {
+		if name == ".venv" || name == "venv" {
+			// Confirm it's a real Python virtualenv (pyvenv.cfg)
+			if _, err := os.Stat(filepath.Join(p, "pyvenv.cfg")); err != nil {
 				return filepath.SkipDir
 			}
-			if name == ".venv" || name == "venv" {
-				// Confirm it's a real Python virtualenv (pyvenv.cfg)
-				if _, err := os.Stat(filepath.Join(p, "pyvenv.cfg")); err != nil {
-					return filepath.SkipDir
-				}
-				if seen[p] || IsExcluded(p, cfg.ExcludePaths) {
-					return filepath.SkipDir
-				}
-				seen[p] = true
-
-				parent := filepath.Dir(p)
-				lastMod := LatestActivityTime(parent)
-				if !lastMod.IsZero() && lastMod.After(cutoff) {
-					return filepath.SkipDir
-				}
-				size := DirSizeBounded(p, 2*time.Second)
-				if size < 10*1024*1024 {
-					return filepath.SkipDir
-				}
-				daysIdle := int(time.Since(lastMod).Hours() / 24)
-				t := lastMod
-				cat.Items = append(cat.Items, model.CleanupItem{
-					ID:           MakeItemID(model.CatDevRuntimes, p),
-					CategoryID:   model.CatDevRuntimes,
-					Name:         filepath.Base(parent) + "/" + name,
-					Subtitle:     fmt.Sprintf("Idle Python venv (%d days) · %s", daysIdle, FriendlyPath(parent)),
-					Path:         p,
-					SizeBytes:    size,
-					Safety:       model.SafetySafe,
-					Action:       model.ActionDeletePath,
-					Reason:       fmt.Sprintf("Python virtualenv in a project idle for %d days.", daysIdle),
-					Recreation:   "Recreate anytime with `uv sync` or `python -m venv .venv && pip install -r requirements.txt`.",
-					LastModified: &t,
-				})
+			if seen[p] || IsExcluded(p, cfg.ExcludePaths) {
 				return filepath.SkipDir
 			}
+			seen[p] = true
 
-			depth := strings.Count(filepath.Clean(p), string(os.PathSeparator)) - baseDepth
-			if depth > 4 {
+			parent := filepath.Dir(p)
+			lastMod := projectActivity(parent)
+			if !lastMod.IsZero() && lastMod.After(cutoff) {
 				return filepath.SkipDir
 			}
-			return nil
-		})
-	}
+			size := DirSizeBounded(p, 2*time.Second)
+			if size < 10*1024*1024 {
+				return filepath.SkipDir
+			}
+			daysIdle := int(time.Since(lastMod).Hours() / 24)
+			t := lastMod
+			cat.Items = append(cat.Items, model.CleanupItem{
+				ID:           MakeItemID(model.CatDevRuntimes, p),
+				CategoryID:   model.CatDevRuntimes,
+				Name:         filepath.Base(parent) + "/" + name,
+				Subtitle:     fmt.Sprintf("Idle Python venv (%d days) · %s", daysIdle, FriendlyPath(parent)),
+				Path:         p,
+				SizeBytes:    size,
+				Safety:       model.SafetySafe,
+				Action:       model.ActionDeletePath,
+				Reason:       fmt.Sprintf("Python virtualenv in a project idle for %d days.", daysIdle),
+				Recreation:   "Recreate anytime with `uv sync` or `python -m venv .venv && pip install -r requirements.txt`.",
+				LastModified: &t,
+			})
+			return filepath.SkipDir
+		}
+		return nil
+	})
 	reviewUserFiles(cfg, cat.Items)
+	cat.Items = append(cat.Items, androidItems(cfg)...)
+	cat.Items = append(cat.Items, agentCLIItems(cfg)...)
 
 	// Old NVM Node versions (keep currently active version untouched!)
 	nvmDir := filepath.Join(home, ".nvm", "versions", "node")
