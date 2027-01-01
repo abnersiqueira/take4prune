@@ -50,3 +50,8 @@ esses lugares sem afrouxar as garantias do README: na dúvida, Revisar.
 
 Pastas `~/.<app>` de ferramentas abandonadas, taps do Homebrew, backups pessoais e os `code_sign_clone`, que
 são clones APFS e quase não ocupam espaço.
+
+## Corrigido no caminho
+
+- Aberto pelo Finder, o app recebe um `PATH` sem o Homebrew e não achava o `docker`: dizia que ele estava parado.
+- `docker system df` pode passar de 10 s na primeira vez; o limite de 4 s escondia todos os itens.

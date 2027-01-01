@@ -79,16 +79,16 @@ The periods and sizes below are defaults; most can be changed in [Settings](#set
 
 | Category | `--category` ID | Classification | What it covers |
 |---|---|---|---|
-| **Agent worktrees** | `worktrees` | Safe (clean, pushed and idle for 7 days) / Review (anything else, standalone repositories, or any doubt about the git state) | Claude Code, Codex, Cursor, Conductor, T3, Orca, Antigravity (1- & 2-level layouts). Review items are removed after a `.patch` backup of changes and untracked files. |
-| **App caches** | `app_caches` | Safe / Review (JetBrains and Android Studio caches with Local History, Claude VM bundles, and everything in the Windows `%TEMP%`) | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Claude VM bundles, Logs. |
-| **Electron & browser caches** | `electron_caches` | Safe | `Code Cache`, `GPUCache`, and Service Worker caches for Slack, Discord, Figma, Spotify, Notion, Linear, Teams, WhatsApp, Obsidian, Cursor, VS Code. |
+| **Agent worktrees** | `worktrees` | Safe (clean, pushed and idle for 7 days) / Review (anything else, standalone repositories, or any doubt about the git state) | Claude Code, Codex, Cursor, Conductor, T3, Orca (`~/.orca/worktrees`, `~/orca/workspaces`), Antigravity (1- & 2-level layouts). Review items are removed after a `.patch` backup of changes and untracked files. |
+| **App caches** | `app_caches` | Safe / Review (JetBrains and Android Studio caches with Local History, Claude VM bundles, and everything in the Windows `%TEMP%`) | `~/Library/Caches` (macOS), `~/.cache` (Linux), `%TEMP%` (Windows), VS Code/Cursor VSIX caches, Google updater cache, Claude VM bundles, Logs. |
+| **Electron & browser caches** | `electron_caches` | Safe (app closed) / Review (app open, or no way to tell) | HTTP cache, `Code Cache`, `GPUCache`, and Service Worker caches of any Electron app or Chromium browser, found by the structure of its data folder, including `Partitions` and browser profiles. Cookies, `IndexedDB`, `Local Storage` and the rest of the profile are never touched. |
 | **Large files** | `large_files` | Review | Files ≥ 250 MB in Downloads, Desktop, Documents, Movies. |
-| **Old installers** | `installers` | Review | Forgotten `.dmg`, `.pkg`, `.iso`, `.msi`, `.AppImage`, `.deb`, `.rpm` in Downloads/Desktop older than 7 days. |
+| **Old installers** | `installers` | Review | Forgotten `.dmg`, `.pkg`, `.iso`, `.msi`, `.AppImage`, `.deb`, `.rpm` in Downloads/Desktop older than 7 days. In electron-builder output folders that git ignores, the installers of every version below the newest one. |
 | **Package caches** | `package_caches` | Safe (Maven: Review) | Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Go modcache, CocoaPods, Gradle, Maven. |
-| **Dev runtimes & browsers** | `dev_runtimes` | Safe (caches & idle `.venv`) / Review (old NVM Node, `.venv` with a git repository inside) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. |
-| **Docker** | `docker` | Safe (build cache) / Review (stopped containers, images, volumes) | Unused build cache, stopped containers, images and volumes. Keeps 2 GB of recent build cache (`buildx_keep_gb`). |
+| **Dev runtimes & browsers** | `dev_runtimes` | Safe (caches & idle `.venv`) / Review (old NVM Node, `.venv` with a git repository inside, Android SDK, agent CLIs) | Playwright, Puppeteer, Cypress, Electron binary caches, idle Python `.venv`/`venv`, inactive NVM Node versions. Android system images no virtual device uses, and the emulator when there are no devices. Old versions of Codex and Claude Code, and `.old`/`.bak` binaries in `~/.local/bin`. |
+| **Docker** | `docker` | Safe (build cache) / Review (stopped containers, images, volumes, Colima VMs and disks) | Unused build cache, stopped containers, images and volumes. Keeps 2 GB of recent build cache (`buildx_keep_gb`). Stopped Colima profiles and data disks without a VM, **with their volumes and databases**. When Docker runs in Colima, a clean also returns the freed space to the system (`fstrim`) and reports what the disk really gained. |
 | **Idle `node_modules`** | `node_modules` | Safe / Review (with a git repository inside) | Only inside projects untouched for ≥ 14 days (configurable). Active projects are never touched. |
-| **Build output** | `build_output` | Safe / Review (with a git repository inside; `dist` or `build` with files git does not ignore, or outside git) | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
+| **Build output** | `build_output` | Safe / Review (with a git repository inside; `dist` or `build` with files git does not ignore, outside git, or with electron-builder installers) | `target` (Rust/Maven), `.next`, `.nuxt`, `.turbo`, `dist`, `build`, `.build`, `__pycache__` in idle projects. |
 | **Xcode** *(macOS)* | `xcode` | Safe (DerivedData, Sim caches, DeviceSupport, unavailable sims) / Review (Archives) | DerivedData, Simulator caches, iOS DeviceSupport, Archives and simulators whose runtime is gone. |
 | **Time Machine snapshots** *(macOS)* | `tm_snapshots` | Review | Lists local APFS snapshots holding System Data space and thins them via `tmutil thinlocalsnapshots`. The size shown is an estimate. |
 | **Git debris** | `git_debris` | Safe | Compacts repos with ≥ 15 MB of loose `.git/objects` via `git gc`, keeping git's default grace period for unreachable objects. |
@@ -119,10 +119,14 @@ Shows what an app's data is made of and deletes the parts you choose. Nothing is
 - **Leftovers from removed apps** are a guess, so nothing is preselected.
 - Nothing on this screen is part of `Clean what's safe` or the daily auto-clean.
 
+Idle dependencies and build output are also searched inside agent worktrees and `~/.t3/projects`, besides your `scan_roots`. In a worktree, activity anywhere in it counts.
+
+The overall totals count once the space of an item that is inside another one, such as the `node_modules` of a worktree that is also listed.
+
 ## Safety
 
 1. **Strict Safe vs Review separation:** `Clean what's safe` only removes caches, logs, idle dependencies, build output and clean, pushed, idle worktrees, and compacts git objects — never user files, never dirty worktrees, never AI models, never Trash.
-2. **Checked again before removal:** Scans can be old, so right before deleting something marked safe, the engine checks again that it holds no work of yours. If in doubt, it stays and the reason is shown.
+2. **Checked again before removal:** Scans can be old, so right before deleting something marked safe, the engine checks again that it holds no work of yours. If in doubt, it stays and the reason is shown. The Android, Colima, electron-builder and agent CLI items are also searched again, and stay if they came into use or changed since the scan. Caches of an open app are never removed.
 3. **Automatic `.patch` backup:** Removing a worktree with changes or untracked files first saves them to a `.patch` file in `~/.take4prune/patches/`; if the backup fails or would be incomplete, nothing is removed. A folder git cannot read is removed without a patch, and git-ignored files are never in it. The repository still lists a removed worktree; run `git worktree prune` to release its branch, but first create a branch for any commits made on a detached HEAD.
 4. **Trash is optional:** What you choose to remove is deleted permanently: the app asks for confirmation first, the CLI does not. Turn on **Move to Trash instead of deleting** in Settings (`use_trash`) to send review items and uninstalled apps to the Trash / Recycle Bin.
 5. **Hardcoded path guardrails:** Refuses to operate on `/`, `$HOME`, `/System`, `/Applications`, `/Library`, `~/Desktop`, `~/Documents`, `~/Downloads`, etc.

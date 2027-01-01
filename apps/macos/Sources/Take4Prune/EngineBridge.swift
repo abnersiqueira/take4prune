@@ -197,7 +197,7 @@ final class PruneStore: ObservableObject {
             let res = try decoder.decode(CleanResult.self, from: data)
             await refreshAfterClean()
             if res.cleanedCount > 0 {
-                lastBannerMessage = l10n.reclaimedBanner(Formatters.bytes(res.reclaimedBytes), count: res.cleanedCount)
+                lastBannerMessage = l10n.reclaimedBanner(Formatters.bytes(res.reclaimedBytes), count: res.cleanedCount) + res.notes
             } else if res.failedCount == 0 {
                 lastBannerMessage = l10n.allClean
             }
@@ -233,7 +233,7 @@ final class PruneStore: ObservableObject {
                 if patchCount > 0 {
                     msg += " · \(patchCount) .patch"
                 }
-                lastBannerMessage = msg
+                lastBannerMessage = msg + res.notes
             }
             if let trashOutcome, !trashOutcome.success {
                 trashFailure = trashOutcome

@@ -9,7 +9,9 @@ import (
 )
 
 const AppName = "Take4Prune"
-const Version = "0.2.0"
+
+// Version is the only place to change it: the macOS build reads it from here.
+const Version = "0.3.0"
 
 // ConfigDir returns ~/.take4prune.
 func ConfigDir() string {
