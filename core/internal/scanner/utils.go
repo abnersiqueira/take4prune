@@ -79,7 +79,7 @@ func DirSizeBounded(root string, timeout time.Duration) int64 {
 func RunCommand(timeout time.Duration, dir string, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, findBinary(name), args...)
 	if dir != "" {
 		cmd.Dir = dir
 	}
@@ -96,11 +96,21 @@ func RunCommand(timeout time.Duration, dir string, name string, args ...string) 
 
 // CommandExists checks if an executable exists in the enriched PATH.
 func CommandExists(name string) bool {
-	oldPath := os.Getenv("PATH")
-	_ = os.Setenv("PATH", platform.CommonEnvPATH())
-	_, err := exec.LookPath(name)
-	_ = os.Setenv("PATH", oldPath)
+	_, err := exec.LookPath(findBinary(name))
 	return err == nil
+}
+
+// findBinary also looks outside PATH, because an app opened from Finder gets a PATH without Homebrew.
+func findBinary(name string) string {
+	if _, err := exec.LookPath(name); err == nil {
+		return name
+	}
+	for _, dir := range filepath.SplitList(platform.ExtraBinaryPaths()) {
+		if p, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return p
+		}
+	}
+	return name
 }
 
 // IsExcluded returns true if target matches any user-configured exclusion prefix.
@@ -112,6 +122,16 @@ func IsExcluded(target string, excludes []string) bool {
 		}
 		cleanEx := filepath.Clean(platform.ExpandPath(ex))
 		if cleanTarget == cleanEx || strings.HasPrefix(cleanTarget, cleanEx+string(os.PathSeparator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// touchesExcluded reports whether the user ignores p, something inside it or a folder that contains it.
+func touchesExcluded(p string, excludes []string) bool {
+	for _, ex := range excludes {
+		if p != "" && ex != "" && (IsExcluded(p, []string{ex}) || IsExcluded(platform.ExpandPath(ex), []string{p})) {
 			return true
 		}
 	}

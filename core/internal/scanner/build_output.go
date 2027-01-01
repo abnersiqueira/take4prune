@@ -7,11 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/abnersiqueira/take4prune/core/internal/model"
-	"github.com/abnersiqueira/take4prune/core/internal/platform"
 )
 
 type buildDirRule struct {
@@ -45,85 +43,57 @@ func ScanBuildOutput(cfg model.Settings) model.CategoryReport {
 		Available:   true,
 	}
 
-	idleDays := cfg.IdleProjectDays
-	if idleDays <= 0 {
-		idleDays = 14
-	}
-	cutoff := time.Now().Add(-time.Duration(idleDays) * 24 * time.Hour)
-	deadline := time.Now().Add(5 * time.Second)
+	cutoff := idleLimit(cfg)
 	seen := map[string]bool{}
 
-	for _, root := range cfg.ScanRoots {
-		expanded := platform.ExpandPath(root)
-		if _, err := os.Stat(expanded); err != nil {
-			continue
+	walkProjectDirs(cfg, 5*time.Second, func(p, name string) error {
+		if name == ".git" || name == "node_modules" || name == ".venv" || name == "Library" {
+			return filepath.SkipDir
 		}
-		baseDepth := strings.Count(filepath.Clean(expanded), string(os.PathSeparator))
 
-		_ = filepath.WalkDir(expanded, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
+		parent := filepath.Dir(p)
+		for _, rule := range buildRules {
+			if name != rule.dirName {
+				continue
 			}
-			if time.Now().After(deadline) {
-				return fs.SkipAll
-			}
-			if !d.IsDir() {
-				return nil
-			}
-			name := d.Name()
-			if name == ".git" || name == "node_modules" || name == ".venv" || name == "Library" {
-				return filepath.SkipDir
-			}
-
-			parent := filepath.Dir(p)
-			for _, rule := range buildRules {
-				if name != rule.dirName {
+			if rule.markerFile != "" {
+				if _, err := os.Stat(filepath.Join(parent, rule.markerFile)); err != nil {
 					continue
 				}
-				if rule.markerFile != "" {
-					if _, err := os.Stat(filepath.Join(parent, rule.markerFile)); err != nil {
-						continue
-					}
-				}
-				if seen[p] || IsExcluded(p, cfg.ExcludePaths) {
-					return filepath.SkipDir
-				}
-				seen[p] = true
+			}
+			if seen[p] || IsExcluded(p, cfg.ExcludePaths) {
+				return filepath.SkipDir
+			}
+			seen[p] = true
 
-				lastMod := LatestActivityTime(parent)
-				if !lastMod.IsZero() && lastMod.After(cutoff) && name != "__pycache__" {
-					return filepath.SkipDir
-				}
-
-				size := DirSizeBounded(p, 2*time.Second)
-				if size < 5*1024*1024 {
-					return filepath.SkipDir
-				}
-				daysIdle := int(time.Since(lastMod).Hours() / 24)
-				t := lastMod
-				cat.Items = append(cat.Items, model.CleanupItem{
-					ID:           MakeItemID(model.CatBuildOutput, p),
-					CategoryID:   model.CatBuildOutput,
-					Name:         filepath.Base(parent) + "/" + name,
-					Subtitle:     fmt.Sprintf("%s · idle %d days", rule.label, daysIdle),
-					Path:         p,
-					SizeBytes:    size,
-					Safety:       model.SafetySafe,
-					Action:       model.ActionDeletePath,
-					Reason:       fmt.Sprintf("%s in a project untouched for %d days.", rule.label, daysIdle),
-					Recreation:   "The next build recreates it automatically.",
-					LastModified: &t,
-				})
+			lastMod := projectActivity(parent)
+			if !lastMod.IsZero() && lastMod.After(cutoff) && name != "__pycache__" {
 				return filepath.SkipDir
 			}
 
-			depth := strings.Count(filepath.Clean(p), string(os.PathSeparator)) - baseDepth
-			if depth > 4 {
+			size := DirSizeBounded(p, 2*time.Second)
+			if size < 5*1024*1024 {
 				return filepath.SkipDir
 			}
-			return nil
-		})
-	}
+			daysIdle := int(time.Since(lastMod).Hours() / 24)
+			t := lastMod
+			cat.Items = append(cat.Items, model.CleanupItem{
+				ID:           MakeItemID(model.CatBuildOutput, p),
+				CategoryID:   model.CatBuildOutput,
+				Name:         filepath.Base(parent) + "/" + name,
+				Subtitle:     fmt.Sprintf("%s · idle %d days", rule.label, daysIdle),
+				Path:         p,
+				SizeBytes:    size,
+				Safety:       model.SafetySafe,
+				Action:       model.ActionDeletePath,
+				Reason:       fmt.Sprintf("%s in a project untouched for %d days.", rule.label, daysIdle),
+				Recreation:   "The next build recreates it automatically.",
+				LastModified: &t,
+			})
+			return filepath.SkipDir
+		}
+		return nil
+	})
 
 	reviewUserFiles(cfg, cat.Items)
 	return cat
@@ -156,6 +126,9 @@ func userFilesIn(cfg model.Settings, dir string) string {
 	name := filepath.Base(dir)
 	if name != "dist" && name != "build" {
 		return ""
+	}
+	if holdsBuilderInstallers(dir) {
+		return cfg.Tr("contém instaladores gerados pelo electron-builder", "it holds installers made by electron-builder")
 	}
 	parent := filepath.Dir(dir)
 	out, err := RunCommand(5*time.Second, parent, "git", "ls-files", "--cached", "--others", "--exclude-standard", "--", name)

@@ -63,6 +63,8 @@ func RunFullScan(cfg model.Settings, onlyCategory string) model.ScanReport {
 	}
 	wg.Wait()
 
+	reports = dropCovered(reports)
+
 	// Sort: non-empty categories first (by TotalBytes desc), then empty categories in canonical Order
 	sort.Slice(reports, func(i, j int) bool {
 		iEmpty := reports[i].TotalBytes == 0 && reports[i].ItemCount == 0
@@ -76,11 +78,7 @@ func RunFullScan(cfg model.Settings, onlyCategory string) model.ScanReport {
 		return reports[i].Order < reports[j].Order
 	})
 
-	var safeTotal, reviewTotal int64
-	for _, r := range reports {
-		safeTotal += r.SafeBytes
-		reviewTotal += r.ReviewBytes
-	}
+	safeTotal, reviewTotal := totalsOnce(reports)
 
 	return model.ScanReport{
 		Version:         config.Version,

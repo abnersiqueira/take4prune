@@ -114,7 +114,7 @@ func ReviewCacheDirs() []string {
 	return []string{AppCacheDir(), filepath.Join(os.Getenv("LOCALAPPDATA"), "Temp")}
 }
 
-func ExtraAppCacheTargets() []CacheTarget {
+func ExtraAppCacheTargets(cfg model.Settings) []CacheTarget {
 	appData := os.Getenv("APPDATA")
 	return []CacheTarget{
 		{

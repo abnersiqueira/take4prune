@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/Take4Prune.app"
 CONTENTS="$APP_BUNDLE/Contents"
+VERSION="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' "$ROOT_DIR/core/internal/config/config.go")"
+[ -n "$VERSION" ] || { echo "Version not found in config.go" >&2; exit 1; }
 
 echo "==> Building Take4Prune Go core engine (macOS)..."
 mkdir -p "$ROOT_DIR/build" "$DIST_DIR"
@@ -44,7 +46,7 @@ if [ -f "$ROOT_DIR/apps/macos/Resources/AppIcon.icns" ]; then
   cp "$ROOT_DIR/apps/macos/Resources/AppIcon.icns" "$CONTENTS/Resources/AppIcon.icns"
 fi
 
-cat > "$CONTENTS/Info.plist" <<'PLIST'
+cat > "$CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -66,9 +68,9 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
+    <string>$VERSION</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key>

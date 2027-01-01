@@ -183,6 +183,9 @@ func cmdClean(args []string) {
 			extra += " [trashed]"
 		}
 		fmt.Printf("  - %-36s %10s  %s%s\n", o.Name, formatBytes(o.ReclaimedBytes), status, extra)
+		if o.Note != "" {
+			fmt.Printf("      note: %s\n", o.Note)
+		}
 		for _, r := range o.Remaining {
 			fmt.Printf("      left: %s (%s)\n", r.Name, r.Reason)
 		}

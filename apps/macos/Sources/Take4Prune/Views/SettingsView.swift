@@ -244,7 +244,7 @@ struct SettingsView: View {
                             }
                         }
 
-                        Text("Take4Prune v0.2.0 · macOS, Linux & Windows")
+                        Text("Take4Prune v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · macOS, Linux & Windows")
                             .font(.system(size: 11))
                             .foregroundColor(Theme.textDim)
                             .frame(maxWidth: .infinity, alignment: .center)

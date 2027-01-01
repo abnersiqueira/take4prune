@@ -35,35 +35,7 @@ func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 		Available:   true,
 	}
 
-	home := platform.HomeDir()
-	roots := []agentWorktreeRoot{
-		{source: "Claude Code", path: filepath.Join(home, ".claude", "worktrees")},
-		{source: "Codex", path: filepath.Join(home, ".codex", "worktrees")},
-		{source: "Cursor", path: filepath.Join(home, ".cursor", "worktrees")},
-		{source: "T3 Code", path: filepath.Join(home, ".t3", "worktrees")},
-		{source: "Conductor", path: filepath.Join(home, "conductor", "workspaces")},
-		{source: "Conductor", path: filepath.Join(home, ".conductor", "workspaces")},
-		{source: "Orca", path: filepath.Join(home, ".orca", "worktrees")},
-		{source: "Antigravity", path: filepath.Join(home, ".gemini", "antigravity", "worktrees")},
-	}
-
-	// Also discover project-local .claude/worktrees inside configured ScanRoots
-	for _, root := range cfg.ScanRoots {
-		expanded := platform.ExpandPath(root)
-		entries, err := os.ReadDir(expanded)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-				continue
-			}
-			wtDir := filepath.Join(expanded, e.Name(), ".claude", "worktrees")
-			if info, err := os.Stat(wtDir); err == nil && info.IsDir() {
-				roots = append(roots, agentWorktreeRoot{source: "Claude Code (" + e.Name() + ")", path: wtDir})
-			}
-		}
-	}
+	roots := agentWorktreeRoots(cfg)
 
 	var candidates []discoveredWorktree
 	for _, r := range roots {
@@ -174,6 +146,41 @@ func ScanWorktrees(cfg model.Settings) model.CategoryReport {
 	return cat
 }
 
+// agentWorktreeRoots lists where agents create worktrees.
+func agentWorktreeRoots(cfg model.Settings) []agentWorktreeRoot {
+	home := platform.HomeDir()
+	roots := []agentWorktreeRoot{
+		{source: "Claude Code", path: filepath.Join(home, ".claude", "worktrees")},
+		{source: "Codex", path: filepath.Join(home, ".codex", "worktrees")},
+		{source: "Cursor", path: filepath.Join(home, ".cursor", "worktrees")},
+		{source: "T3 Code", path: filepath.Join(home, ".t3", "worktrees")},
+		{source: "Conductor", path: filepath.Join(home, "conductor", "workspaces")},
+		{source: "Conductor", path: filepath.Join(home, ".conductor", "workspaces")},
+		{source: "Orca", path: filepath.Join(home, ".orca", "worktrees")},
+		{source: "Orca", path: filepath.Join(home, "orca", "workspaces")},
+		{source: "Antigravity", path: filepath.Join(home, ".gemini", "antigravity", "worktrees")},
+	}
+
+	// Also discover project-local .claude/worktrees inside configured ScanRoots
+	for _, root := range cfg.ScanRoots {
+		expanded := platform.ExpandPath(root)
+		entries, err := os.ReadDir(expanded)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			wtDir := filepath.Join(expanded, e.Name(), ".claude", "worktrees")
+			if info, err := os.Stat(wtDir); err == nil && info.IsDir() {
+				roots = append(roots, agentWorktreeRoot{source: "Claude Code (" + e.Name() + ")", path: wtDir})
+			}
+		}
+	}
+	return roots
+}
+
 func hasGitMarker(dir string) bool {
 	return pathExists(filepath.Join(dir, ".git"))
 }
@@ -233,11 +240,8 @@ func (st *WorktreeState) inspect(cfg model.Settings, dir string) string {
 		st.RepoRoot = filepath.Dir(commonDir)
 	}
 	// A linked worktree's .git is a file, so LatestActivityTime cannot see its metadata.
-	// Not logs/HEAD: git gc rewrites it in every worktree.
-	for _, name := range []string{"HEAD", "index", "COMMIT_EDITMSG"} {
-		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(st.LastActivity) {
-			st.LastActivity = info.ModTime()
-		}
+	if t := gitActivity(gitDir); t.After(st.LastActivity) {
+		st.LastActivity = t
 	}
 
 	// Explicit flags, because the user's config can hide untracked files.
@@ -362,7 +366,7 @@ func isRegenerable(p string) bool {
 		return pathExists(filepath.Join(p, "pyvenv.cfg"))
 	}
 	for _, rule := range buildRules {
-		if name == rule.dirName && (rule.markerFile == "" || pathExists(filepath.Join(filepath.Dir(p), rule.markerFile))) {
+		if name == rule.dirName && !holdsBuilderInstallers(p) && (rule.markerFile == "" || pathExists(filepath.Join(filepath.Dir(p), rule.markerFile))) {
 			return true
 		}
 	}
@@ -372,16 +376,23 @@ func isRegenerable(p string) bool {
 // NotSafeNow re-checks an item that a scan marked safe, since that scan may be old.
 // It returns why the item no longer qualifies, or "" if it still does.
 func NotSafeNow(cfg model.Settings, item model.CleanupItem) string {
-	for _, ex := range cfg.ExcludePaths {
-		if item.Path != "" && ex != "" && (IsExcluded(item.Path, []string{ex}) || IsExcluded(platform.ExpandPath(ex), []string{item.Path})) {
-			return cfg.Tr("está na lista de ignorados ou contém um item dela", "it is on the ignored list or contains something that is")
-		}
+	if touchesExcluded(item.Path, cfg.ExcludePaths) {
+		return cfg.Tr("está na lista de ignorados ou contém um item dela", "it is on the ignored list or contains something that is")
 	}
 	switch item.CategoryID {
 	case model.CatWorktrees:
 		return InspectWorktree(cfg, item.Path).Review
 	case model.CatNodeModules, model.CatDevRuntimes, model.CatBuildOutput:
+		if linkedWorktree(filepath.Dir(item.Path)) != "" && projectActivity(filepath.Dir(item.Path)).After(idleLimit(cfg)) {
+			return cfg.Tr("o worktree voltou a ser usado", "the worktree is in use again")
+		}
 		return userFilesIn(cfg, item.Path)
+	case model.CatElectronCaches:
+		if open, ok := chromiumAppOpen(item.Path); open {
+			return appIsOpen(cfg)
+		} else if !ok {
+			return cfg.Tr("não foi possível saber se o app está aberto", "could not tell whether the app is open")
+		}
 	case model.CatAppCaches:
 		if hasLocalHistory(item.Path) {
 			return cfg.Tr("contém o Histórico Local da IDE", "it contains the IDE's Local History")

@@ -159,7 +159,7 @@ struct ScanReport: Codable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        version = try c.decodeIfPresent(String.self, forKey: .version) ?? "0.2.0"
+        version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
         os = try c.decodeIfPresent(String.self, forKey: .os) ?? "darwin"
         arch = try c.decodeIfPresent(String.self, forKey: .arch) ?? "arm64"
         scannedAt = try c.decodeIfPresent(Date.self, forKey: .scannedAt) ?? Date()
@@ -195,6 +195,8 @@ struct CleanItemOutcome: Identifiable, Codable {
     let trashedBytes: Int64?
     let files: Int?
     let error: String?
+    /// What the user should know about a success, such as space that Colima has not given back yet.
+    let note: String?
     let remaining: [RemainingItem]?
     let remainingCount: Int?
 
@@ -206,7 +208,7 @@ struct CleanItemOutcome: Identifiable, Codable {
         case patchPath = "patch_path"
         case trashedTo = "trashed_to"
         case trashedBytes = "trashed_bytes"
-        case files, error, remaining
+        case files, error, note, remaining
         case remainingCount = "remaining_count"
     }
 }
@@ -214,6 +216,8 @@ struct CleanItemOutcome: Identifiable, Codable {
 struct CleanResult: Identifiable, Codable {
     var id: TimeInterval { finishedAt.timeIntervalSince1970 }
     /// Moved to the Trash by an uninstall, so not reclaimed yet.
+    /// The notes of every outcome, ready to follow a message.
+    var notes: String { outcomes.compactMap(\.note).map { " · \($0)" }.joined() }
     var trashedBytes: Int64 { outcomes.compactMap(\.trashedBytes).reduce(0, +) }
     let startedAt: Date
     let finishedAt: Date

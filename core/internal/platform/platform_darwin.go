@@ -113,7 +113,7 @@ func ReviewCacheDirs() []string {
 }
 
 // ExtraAppCacheTargets returns high-impact macOS developer app caches outside ~/Library/Caches.
-func ExtraAppCacheTargets() []CacheTarget {
+func ExtraAppCacheTargets(cfg model.Settings) []CacheTarget {
 	home := HomeDir()
 	return []CacheTarget{
 		{
@@ -123,14 +123,6 @@ func ExtraAppCacheTargets() []CacheTarget {
 			Safety:     model.SafetySafe,
 			Reason:     "Old downloaded VSIX installers already unpacked by VS Code.",
 			Recreation: "VS Code downloads extensions again if reinstalled.",
-		},
-		{
-			Name:       "VS Code cache",
-			Subtitle:   "Renderer & code cache",
-			Path:       filepath.Join(home, "Library", "Application Support", "Code", "Cache"),
-			Safety:     model.SafetySafe,
-			Reason:     "Transient Chromium cache used by VS Code.",
-			Recreation: "Recreated automatically when VS Code launches.",
 		},
 		{
 			Name:       "Cursor cache",
@@ -147,6 +139,14 @@ func ExtraAppCacheTargets() []CacheTarget {
 			Safety:     model.SafetyReview,
 			Reason:     "Cached virtual machine bundles for Claude desktop.",
 			Recreation: "Claude downloads the images again, but session data kept inside them may be lost.",
+		},
+		{
+			Name:       cfg.Tr("Cache do atualizador do Google", "Google updater cache"),
+			Subtitle:   "GoogleUpdater/crx_cache",
+			Path:       filepath.Join(home, "Library", "Application Support", "Google", "GoogleUpdater", "crx_cache"),
+			Safety:     model.SafetySafe,
+			Reason:     cfg.Tr("Pacotes de atualização do Chrome e de outros apps do Google já instalados.", "Update packages of Chrome and other Google apps, already installed."),
+			Recreation: cfg.Tr("O atualizador baixa o pacote inteiro na próxima atualização.", "The updater downloads the full package on the next update."),
 		},
 		{
 			Name:       "User diagnostic logs",

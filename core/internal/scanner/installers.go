@@ -25,12 +25,14 @@ var installerExts = map[string]bool{
 // in Downloads and Desktop older than InstallerOldDays (default 7 days). Always Review.
 func ScanInstallers(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
-		ID:          model.CatInstallers,
-		Title:       "Old installers",
-		Description: "Downloaded .dmg, .pkg, .iso, and installer packages left behind in Downloads.",
-		Icon:        "opticaldisc",
-		Order:       5,
-		Available:   true,
+		ID:    model.CatInstallers,
+		Title: "Old installers",
+		Description: cfg.Tr(
+			"Arquivos .dmg, .pkg, .iso e outros instaladores esquecidos em Downloads, e versões antigas geradas pelo electron-builder.",
+			"Downloaded .dmg, .pkg, .iso, and installer packages left behind in Downloads, and older versions built with electron-builder."),
+		Icon:      "opticaldisc",
+		Order:     5,
+		Available: true,
 	}
 
 	oldDays := cfg.InstallerOldDays
@@ -88,5 +90,6 @@ func ScanInstallers(cfg model.Settings) model.CategoryReport {
 		}
 	}
 
+	cat.Items = append(cat.Items, oldBuilderVersions(cfg)...)
 	return cat
 }

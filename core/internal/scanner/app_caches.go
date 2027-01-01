@@ -99,7 +99,7 @@ func ScanAppCaches(cfg model.Settings) model.CategoryReport {
 	}
 
 	// Scan high-impact OS-specific developer app caches (VS Code, Cursor, Claude VM bundles, Logs)
-	for _, target := range platform.ExtraAppCacheTargets() {
+	for _, target := range platform.ExtraAppCacheTargets(cfg) {
 		if IsExcluded(target.Path, cfg.ExcludePaths) {
 			continue
 		}
