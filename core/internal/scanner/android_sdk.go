@@ -160,7 +160,7 @@ func androidItems(cfg model.Settings) []model.CleanupItem {
 				continue
 			}
 			image := strings.TrimPrefix(filepath.ToSlash(rel), "system-images/")
-			add(p, "Android "+image,
+			add(p, "Android "+strings.TrimPrefix(image, "android-"),
 				cfg.Tr("Nenhum dispositivo virtual usa", "No virtual device uses it"),
 				cfg.Tr("Para baixar de novo: ", "To download it again: ")+"sdkmanager \"system-images;"+strings.ReplaceAll(image, "/", ";")+"\"")
 		}

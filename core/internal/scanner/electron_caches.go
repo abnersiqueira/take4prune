@@ -32,20 +32,22 @@ var chromiumCaches = []struct {
 // folder. Apps that are open go to Review, and the clean refuses them until they quit.
 func ScanElectronCaches(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
-		ID:          model.CatElectronCaches,
-		Title:       "Electron & browser caches",
-		Description: "Code Cache, GPUCache, and Service Worker bloat in Electron apps and browsers.",
-		Icon:        "globe",
-		Order:       3,
-		Available:   true,
+		ID:    model.CatElectronCaches,
+		Title: "Electron & browser caches",
+		Description: cfg.Tr(
+			"Code Cache, GPUCache e Service Worker de apps Electron e navegadores.",
+			"Code Cache, GPUCache, and Service Worker bloat in Electron apps and browsers."),
+		Icon:      "globe",
+		Order:     3,
+		Available: true,
 	}
 
-	type app struct{ name, dir string }
+	type app struct{ name, base, dir string }
 	var apps []app
 	for _, base := range chromiumBases() {
 		for _, dir := range chromiumDirs(base, 3) {
 			rel, _ := filepath.Rel(base, dir)
-			apps = append(apps, app{chromiumAppName(rel), dir})
+			apps = append(apps, app{chromiumAppName(rel), base, dir})
 		}
 	}
 	if len(apps) == 0 {
@@ -64,14 +66,15 @@ func ScanElectronCaches(cfg model.Settings) model.CategoryReport {
 		}
 		for _, profile := range chromiumProfiles(app.dir) {
 			name := app.name
-			if rel, _ := filepath.Rel(app.dir, profile); rel != "." {
-				name += " (" + filepath.Base(rel) + ")"
+			if filepath.Dir(profile) == app.dir { // a browser profile; partition names are long ids
+				name += " (" + filepath.Base(profile) + ")"
 			}
 			for _, cache := range chromiumCaches {
 				p := filepath.Join(profile, cache.rel)
 				if IsExcluded(p, cfg.ExcludePaths) || !isChromiumCache(p, cache.files) {
 					continue
 				}
+				shown, _ := filepath.Rel(app.base, p) // the row has no room for the full path
 				size := DirSizeBounded(p, 1500*time.Millisecond)
 				if size < 10*1024*1024 { // >= 10 MB
 					continue
@@ -80,7 +83,7 @@ func ScanElectronCaches(cfg model.Settings) model.CategoryReport {
 					ID:         MakeItemID(model.CatElectronCaches, p),
 					CategoryID: model.CatElectronCaches,
 					Name:       name + " · " + cache.label,
-					Subtitle:   FriendlyPath(p),
+					Subtitle:   shown,
 					Path:       p,
 					SizeBytes:  size,
 					Safety:     safety,

@@ -16,12 +16,14 @@ import (
 // idle Python virtualenvs (.venv / venv), and old unused NVM Node.js versions.
 func ScanDevRuntimes(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
-		ID:          model.CatDevRuntimes,
-		Title:       "Dev runtimes & browsers",
-		Description: "Playwright/Puppeteer/Cypress binaries, idle Python .venv folders, unused Android images, and old versions of Node and agent CLIs.",
-		Icon:        "terminal",
-		Order:       7,
-		Available:   true,
+		ID:    model.CatDevRuntimes,
+		Title: "Dev runtimes & browsers",
+		Description: cfg.Tr(
+			"Binários do Playwright, Puppeteer e Cypress, .venv parados, imagens do Android sem uso e versões antigas do Node e de CLIs de agentes.",
+			"Playwright/Puppeteer/Cypress binaries, idle Python .venv folders, unused Android images, and old versions of Node and agent CLIs."),
+		Icon:      "terminal",
+		Order:     7,
+		Available: true,
 	}
 
 	home := platform.HomeDir()

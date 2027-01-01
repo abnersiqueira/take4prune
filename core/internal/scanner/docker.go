@@ -20,12 +20,14 @@ type dockerDFEntry struct {
 // ScanDocker inspects Docker build cache, unused images, stopped containers, and unused volumes.
 func ScanDocker(cfg model.Settings) model.CategoryReport {
 	cat := model.CategoryReport{
-		ID:          model.CatDocker,
-		Title:       "Docker",
-		Description: "Build cache, unused images, stopped containers, dangling volumes, and stopped Colima VMs.",
-		Icon:        "shippingbox",
-		Order:       5,
-		Available:   CommandExists("docker"),
+		ID:    model.CatDocker,
+		Title: "Docker",
+		Description: cfg.Tr(
+			"Cache de build, imagens sem uso, containers parados, volumes soltos e VMs paradas do Colima.",
+			"Build cache, unused images, stopped containers, dangling volumes, and stopped Colima VMs."),
+		Icon:      "shippingbox",
+		Order:     5,
+		Available: CommandExists("docker"),
 	}
 
 	cat.Items = colimaItems(cfg)
